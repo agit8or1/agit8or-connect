@@ -2,5 +2,5 @@
 #   uv pip compile --universal --python-version 3.12 --generate-hashes requirements/tools.in -o requirements/tools.txt
 pip-audit>=2.7
 openapi-spec-validator>=0.7
-cyclonedx-bom>=4.4
+cyclonedx-bom>=9.0.2
 build>=1.2
