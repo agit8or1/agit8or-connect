@@ -32,7 +32,7 @@ PROTOCOL = 'agit8or-connect'
 PROTOCOL_VERSION = '1'
 PROTOCOL_ID = f'{PROTOCOL}/{PROTOCOL_VERSION}'
 SUPPORTED_VERSIONS = ('1',)
-__version__ = '1.1.0'
+__version__ = '1.2.0'
 PROTOCOL_REVISION = '1.1'  # optional extensions; PROTOCOL_VERSION stays '1'
 
 from .errors import ConnectError  # noqa: E402,F401

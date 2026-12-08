@@ -5,6 +5,12 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+Implements protocol revision 1.1 with the negotiated extensions `dpop-nonce/1`, `actor/1` and
+`action-approval/1` (PROTOCOL §18). No incompatible message changes; peers that do not advertise an extension
+are unaffected.
+
 ### Added
 
 - `docs/SECURITY_AND_READINESS_AUDIT.md`: repository audit of 1.1.0 (findings F-01 … F-25 with severities,
