@@ -5,6 +5,19 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ## [Unreleased]
 
+### Added
+
+- TypeScript catalog support (`typescript/src/catalog.ts`): `loadCatalog`, `verifyCatalogRelease` (pinned digest or
+  host-configured Ed25519 keys, exact file match, rollback guard), `capabilityExpansions`, and profile event data
+  checks as sender (`validateEventData`) or receiver (`receiveEventData`, unknown members dropped). All three SDKs now
+  verify catalog releases.
+
+### Changed
+
+- Catalog 0.2.0: `opnmgr` Connect support moves from `planned` to `preview`, because OPNManager 3.86.0 shipped the
+  connector (simulated-peer tests only). Quick Connect is listed as preview, initiator only from 3.87.0, and the sync
+  events from 3.87.0. The `opnmgr-clientst0r/1` profile stays `planned` until Clientst0r implements it.
+
 ### Fixed
 
 - `opnmgr-clientst0r/1` fixtures and profile text: the event `tenant` is the **sender's own id** for the customer

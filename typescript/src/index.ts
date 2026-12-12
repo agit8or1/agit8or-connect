@@ -1213,3 +1213,4 @@ export * from './approvals.ts';
 export * from './keystore.ts';
 export * from './server.ts';
 export * from './extensions.ts';
+export * from './catalog.ts';
