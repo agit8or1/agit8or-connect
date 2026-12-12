@@ -5,6 +5,12 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ## [Unreleased]
 
+### Fixed
+
+- `opnmgr-clientst0r/1` fixtures and profile text: the event `tenant` is the **sender's own id** for the customer
+  (the receiver's grant was created under it), as PROTOCOL.md §8 defines. The 0.1.0 fixtures had the two directions
+  swapped. Catalog 0.1.1; schemas unchanged. A contract test now pins the direction.
+
 ### Added
 
 - **Application catalog** (`catalog/`, catalog version 0.1.0, preview): public, descriptive entries for

@@ -4,7 +4,7 @@
     "id": "0c0ffee0-0000-0000-0000-000000000015",
     "type": "opnmgr.config.drift",
     "version": 1,
-    "tenant": "org-7",
+    "tenant": "cust-5",
     "data": {
       "schema": "opnmgr.config.drift/1",
       "firewall": {

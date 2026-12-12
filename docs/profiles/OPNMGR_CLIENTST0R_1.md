@@ -36,9 +36,13 @@ the protocol's own.
 
 ## 3. Identity and authorization
 
-- **The authoritative customer is the envelope `tenant`**, which is the receiver's own tenant-grant id for the
-  connection (PROTOCOL.md §8). The receiver resolves it only through its active grants for this connection.
-  `customer_ref` inside `data` is informational and MUST NOT be used to choose, create or authorize a customer.
+- **The authoritative customer is the envelope `tenant`, resolved through the receiver's tenant grant.** As in
+  PROTOCOL.md §8 (`Agit8or-Tenant: R`, "the caller's id"), the sender puts **its own id** for the customer in
+  `tenant`: OPNManager sends `cust-5`, Clientst0r sends `org-7`. That is the id the receiver's grant for this
+  connection was created under (the grant's `remote_tenant`). The receiver resolves it ONLY through its active grants
+  for this connection, keyed by (connection, tenant), and refuses an ungranted one (`403 tenant_not_granted`). It never
+  looks the id up in its own namespace. `customer_ref` inside `data` is informational and MUST NOT be used to choose,
+  create or authorize a customer.
 - A sender MUST NOT send an event for a customer the receiver has not granted. OPNManager sends nothing about an
   unmapped customer.
 - Connection-level events (`connect.test`) carry an empty tenant, as in the protocol.
