@@ -33,6 +33,22 @@ jobs:
           (cd test-vectors && sha256sum -c ../conformance/VECTORS.sha256)
           (cd python && python -m unittest discover)
           (cd typescript && npm test)
+      - name: Application catalog (signed when the CATALOG_SIGNING_KEY secret is configured)
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          mkdir -p dist
+          python tools/build_catalog.py --check
+          if [ -n "$CATALOG_SIGNING_KEY" ]; then
+            umask 077
+            printf '%s\n' "$CATALOG_SIGNING_KEY" > "$RUNNER_TEMP/catalog.pem"
+            python tools/build_catalog.py --sign "$RUNNER_TEMP/catalog.pem"
+            rm -f "$RUNNER_TEMP/catalog.pem"
+          else
+            echo "::warning::CATALOG_SIGNING_KEY not configured: the catalog is published unsigned; hosts must pin its manifest digest"
+          fi
+          version=$(python -c "import json; print(json.load(open('catalog/manifest.json'))['catalog_version'])")
+          tar -czf "dist/agit8or-catalog-${version}.tar.gz" catalog
       - name: Build
         run: |
           mkdir -p dist
