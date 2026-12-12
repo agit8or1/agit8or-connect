@@ -83,10 +83,10 @@ class RepositoryCatalog(unittest.TestCase):
 
     def test_honest_availability(self):
         c = cat.load_catalog(CATALOG)
-        # OPNManager's connector is not released yet: nothing of it may claim to be usable.
+        # OPNManager shipped its connector in 3.86.0 as a preview: preview, never 'available'.
         op = c.applications['opnmgr']['connect']
-        self.assertEqual(op['status'], 'planned')
-        self.assertTrue(all(i['status'] == 'planned' for i in op['scopes'] + op['events'] + op['profiles']))
+        self.assertEqual(op['status'], 'preview')
+        self.assertTrue(all(i['status'] == 'preview' for i in op['scopes'] + op['events'] + op['profiles']))
         # Agit8or Connect itself is a preview, so no application claims 'available' Connect support.
         for app in c.applications.values():
             self.assertNotEqual(app['connect']['status'], 'available', app['id'])
@@ -109,8 +109,8 @@ class RepositoryCatalog(unittest.TestCase):
 class ConsistencyRules(unittest.TestCase):
     def test_planned_connect_cannot_advertise_available_items(self):
         with Copy() as cp:
-            d = cp.app('opnmgr')
-            d['connect']['scopes'][0]['status'] = 'available'
+            d = cp.app('rem0te')
+            d['connect']['scopes'] = [{'scope': 'connection:read', 'risk': 'read', 'status': 'available'}]
             cp.put_app(d)
             with self.assertRaises(cat.CatalogError) as e:
                 cat.load_catalog(cp.root)
@@ -190,9 +190,8 @@ class ReleaseVerification(unittest.TestCase):
     def test_changed_file_after_signing_refused(self):
         with Copy() as cp:
             cp.release('1.0.0', self.key)
-            d = cp.app('opnmgr')
+            d = cp.app('rem0te')
             d['connect']['status'] = 'available'   # an attempted capability expansion
-            d['connect']['quick_connect'] = 'available'
             cp.put_app(d)
             with self.assertRaises(cat.CatalogError) as e:
                 cat.verify_release(cp.root, trusted_keys=[self.key.public_key()])
@@ -250,15 +249,15 @@ class ExpansionReview(unittest.TestCase):
     def test_expansions_listed(self):
         old = cat.load_catalog(CATALOG)
         with Copy() as cp:
-            d = cp.app('opnmgr')
+            d = cp.app('rem0te')
             d['connect']['status'] = 'preview'
-            d['connect']['scopes'][0]['status'] = 'preview'
-            d['connect']['scopes'].append({'scope': 'remote_actions:execute', 'risk': 'high_risk', 'status': 'planned'})
+            d['connect']['scopes'] = [{'scope': 'connection:read', 'risk': 'read', 'status': 'preview'},
+                                      {'scope': 'remote_actions:execute', 'risk': 'high_risk', 'status': 'planned'}]
             cp.put_app(d)
             new = cat.load_catalog(cp.root)
         found = cat.capability_expansions(old, new)
-        self.assertTrue(any('connect.status planned -> preview' in f for f in found), found)
-        self.assertTrue(any('connection:read planned -> preview' in f for f in found), found)
+        self.assertTrue(any('rem0te: connect.status planned -> preview' in f for f in found), found)
+        self.assertTrue(any('new scope connection:read' in f for f in found), found)
         self.assertTrue(any('new scope remote_actions:execute' in f for f in found), found)
         self.assertEqual(cat.capability_expansions(old, old), [])
 
