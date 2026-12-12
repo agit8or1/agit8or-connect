@@ -32,6 +32,8 @@ Revision 1.1 is additive: nothing in v1 changes, and a 1.0 peer keeps working wi
 | [`test-vectors/`](test-vectors/) | Byte-exact vectors for both protocol revisions. **All keys in them are published TEST-ONLY keys** |
 | [`python/`](python/) | Python SDK `agit8or_connect` (`cryptography` + `PyJWT`), in-memory reference peer, vector generator, tests |
 | [`typescript/`](typescript/) | TypeScript SDK (`node:crypto` only, no dependencies), tests |
+| [`php/`](php/) | PHP SDK (PHP 8.1+, `sodium` + `openssl`, no dependencies): every vector, Quick Connect, catalog; no HTTP client or stores ([php/README.md](php/README.md)) |
+| [`catalog/`](catalog/) | Application catalog and integration profiles (descriptive, versioned, verifiable) |
 | [`conformance/`](conformance/) | Conformance suite: vector digests, schemas, both SDKs on the vectors, reference-peer interop, probe checks, optional live checks against a running installation |
 | [`examples/`](examples/) | Minimal Python and TypeScript peers |
 
@@ -49,6 +51,9 @@ cd python && python -m unittest discover && python -m agit8or_connect.tools.gene
 
 # TypeScript SDK
 cd typescript && npm test && cd ..
+
+# PHP SDK
+for t in vectors vectors_qc catalog sdk; do php php/tests/${t}_test.php; done
 
 # Vector identity (also part of the conformance suite)
 cd test-vectors && sha256sum -c ../conformance/VECTORS.sha256 && cd ..
@@ -81,7 +86,7 @@ See [conformance/README.md](conformance/README.md) for what each part proves.
 - Not independently security-reviewed. The hardening work on the `hardening/*` branches is described with its
   evidence in [docs/SECURITY_AND_READINESS_AUDIT.md](docs/SECURITY_AND_READINESS_AUDIT.md); "tested" there means the
   tests in this repository (mocked, local TLS on 127.0.0.1, or the CI PostgreSQL service), not a field deployment.
-- No independent second implementation yet: the Python and TypeScript SDKs are written by the same project.
+- No independent second implementation yet: the Python, TypeScript and PHP SDKs are written by the same project.
 - Both SDKs now have an approved-destination `GuardedTransport` (approved host, port and addresses; TLS with a
   private CA and SPKI pins; one deadline; size caps). It is exercised against local TLS servers only; DNS
   answers for real hosts are not part of the tests.

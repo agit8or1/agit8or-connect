@@ -7,6 +7,15 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- **PHP SDK** (`php/`, PHP 8.1+, `sodium` + `openssl`, no dependencies): canonical JSON, Ed25519 keys/JWK/JWKS,
+  EdDSA JWS, client assertions, DPoP-bound access tokens and proofs, pairing (codes, messages, transcript, SAS),
+  signed events, Quick Connect 1.1 (invitation, PKCE, accept, exchange, transcript, negotiation, downgrade,
+  probe), address classification and approved destinations, the `a8ck1` key envelope, `dpop-nonce/1`, `actor/1`,
+  audit chain and checkpoints, tenant authorization, rotation states and the application catalog. Reproduces every
+  shared vector (464 checks) and interoperates with the Python SDK in both directions (`php/tests/sdk_test.php`).
+  No HTTP client, durable stores or approval workflow: host responsibilities, listed in `php/README.md`. CI job
+  `php`.
+
 - **Application catalog** (`catalog/`, catalog version 0.1.0, preview): public, descriptive entries for
   `clientst0r`, `opnmgr`, `rem0te`, `office-unbound`, `m0nitor`, `depl0y` and `st0r`, with separate statuses for the
   application, its Connect support and each scope, event, profile and Quick Connect. Identifiers already used by
