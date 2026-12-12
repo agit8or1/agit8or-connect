@@ -31,20 +31,20 @@ did not negotiate `actor/1` is refused (`invalid_token`); a DPoP `nonce` claim o
 
 ## 3. SDK coverage
 
-| Capability | Python SDK | TypeScript SDK |
-|---|---|---|
-| v1 messages, tokens, DPoP, pairing, events, JWKS, audit chain | yes | yes |
-| Quick Connect 1.1 messages and checks | yes | yes |
-| Guarded transport, approved destinations, address tables | yes | yes |
-| Replay / rate-limit / approval stores (SQL) | SQLite + PostgreSQL | in-memory interfaces (host provides SQL) |
-| Key envelope (`a8ck1`) | yes | yes |
-| Trusted proxy resolver | yes | yes |
-| Source policy engine, change preview | yes | no (planned) |
-| Lifecycle state machine, reconnect policy | yes | `backoffSeconds` only (planned) |
-| Event outbox, audit log store | yes (SQL) | no (planned) |
-| `dpop-nonce/1`, `actor/1` | yes | yes |
-| Audit checkpoints | sign + verify | verify |
-| Reference peer (both roles) | yes (test code) | no |
+| Capability | Python SDK | TypeScript SDK | PHP SDK |
+|---|---|---|---|
+| v1 messages, tokens, DPoP, pairing, events, JWKS, audit chain | yes | yes | yes |
+| Quick Connect 1.1 messages and checks | yes | yes | yes |
+| Guarded transport, approved destinations, address tables | yes | yes | address classification and approved-destination checks only; no HTTP client |
+| Replay / rate-limit / approval stores (SQL) | SQLite + PostgreSQL | in-memory interfaces (host provides SQL) | replay interface + in-memory only (no rate-limit or approval stores) |
+| Key envelope (`a8ck1`) | yes | yes | yes |
+| Trusted proxy resolver | yes | yes | no |
+| Source policy engine, change preview | yes | no (planned) | no (Quick Connect egress checks only) |
+| Lifecycle state machine, reconnect policy | yes | `backoffSeconds` only (planned) | `backoffSeconds` and key rotation states only |
+| Event outbox, audit log store | yes (SQL) | no (planned) | no (audit chain and checkpoint functions only) |
+| `dpop-nonce/1`, `actor/1` | yes | yes | yes |
+| Audit checkpoints | sign + verify | verify | sign + verify |
+| Reference peer (both roles) | yes (test code) | no | no |
 
 ## 4. Data and wire stability
 

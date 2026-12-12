@@ -30,7 +30,7 @@ questions. Report the disagreement; do not silently pick one.
 
 ## 2. Ground rules
 
-- **Use a reference SDK** (Python `agit8or_connect`, TypeScript `typescript/src/index.ts`) or reproduce every vector.
+- **Use a reference SDK** (Python `agit8or_connect`, TypeScript `typescript/src/index.ts`, PHP `php/src`) or reproduce every vector.
   Do not hand-roll JWS, canonical JSON, thumbprints, DPoP or the SAS.
 - **Do not invent protocol.** No new claims, headers, error codes, endpoints or algorithms. Unknown members you
   receive MUST be ignored (except JWS `crit`, which MUST be refused).
