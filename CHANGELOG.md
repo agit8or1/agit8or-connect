@@ -5,6 +5,25 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ## [Unreleased]
 
+### Added
+
+- **Application catalog** (`catalog/`, catalog version 0.1.0, preview): public, descriptive entries for
+  `clientst0r`, `opnmgr`, `rem0te`, `office-unbound`, `m0nitor`, `depl0y` and `st0r`, with separate statuses for the
+  application, its Connect support and each scope, event, profile and Quick Connect. Identifiers already used by
+  Clientst0r are kept; others it uses are reserved. Monogram icons only (no images, SVG or HTML).
+  Docs: `docs/catalog/CATALOG.md`, `docs/catalog/REGISTRATION.md`.
+- `agit8or_connect.catalog` (Python): dependency-free schema validation, consistency rules (nothing usable may be
+  advertised for an application whose Connect support is planned), release manifests, Ed25519 manifest
+  signatures, `verify_release()` (trusted keys from the host or a pinned digest; exact file match; rollback guard),
+  `capability_expansions()` for reviewing upgrades, and a public-data guard (`sensitive_findings()`).
+- `tools/build_catalog.py` (`--check` in CI, `--write-manifest`, `--sign`, `--verify`, `--generate-key`); the
+  release workflow packages the catalog and signs it when the `CATALOG_SIGNING_KEY` secret is configured.
+- **Integration profile `opnmgr-clientst0r/1`** (planned, contract only): negotiated as the discovery extension
+  `opnmgr-clientst0r` version 1; event data schemas for `alert.*` (`opnmgr.alert/1`), firewall inventory, health,
+  VPN status, security posture, configuration drift and Clientst0r ticket lifecycle; valid and invalid fixtures
+  with receiver outcomes; contract tests. No protocol, message, vector or SDK behaviour changes.
+  Docs: `docs/profiles/OPNMGR_CLIENTST0R_1.md`.
+
 ## [1.2.0] - 2026-12-08
 
 Implements protocol revision 1.1 with the negotiated extensions `dpop-nonce/1`, `actor/1` and

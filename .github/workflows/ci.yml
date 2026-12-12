@@ -36,6 +36,8 @@ jobs:
         run: python -m agit8or_connect.tools.generate_vectors --check
       - name: Schemas in step with OpenAPI
         run: python tools/build_schemas.py --check
+      - name: Application catalog (schemas, public-data guard, manifest)
+        run: python tools/build_catalog.py --check
       - name: Python SDK tests
         working-directory: python
         run: python -m unittest discover -v
