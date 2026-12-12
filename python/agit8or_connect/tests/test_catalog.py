@@ -349,6 +349,15 @@ class ProfileContract(unittest.TestCase):
                 self.assertIn(env['causation_id'], raised, name)
                 self.assertEqual(raised[env['causation_id']]['data']['incident_id'], env['data']['incident_id'])
 
+    def test_tenant_is_the_senders_own_id(self):
+        # PROTOCOL.md section 8: a request or event names the tenant in the SENDER's namespace (Agit8or-Tenant: R,
+        # "the caller's id"); the receiver resolves it through its grant for this connection.
+        for name, env in self.fixtures('valid'):
+            if env['type'].startswith('clientst0r.'):
+                self.assertTrue(env['tenant'].startswith('org-'), name)
+            else:
+                self.assertTrue(env['tenant'].startswith('cust-'), name)
+
     def test_profile_types_listed_in_both_applications(self):
         prof = self.c.profiles[PROFILE]
         for ev in prof['events']:

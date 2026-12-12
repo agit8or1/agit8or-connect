@@ -4,7 +4,7 @@
     "id": "0c0ffee0-0000-0000-0000-000000000025",
     "type": "opnmgr.security.posture",
     "version": 1,
-    "tenant": "org-7",
+    "tenant": "cust-5",
     "data": {
       "schema": "opnmgr.security.posture/1",
       "firewall": {

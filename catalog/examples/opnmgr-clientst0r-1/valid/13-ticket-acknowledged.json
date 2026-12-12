@@ -4,7 +4,7 @@
     "id": "0c0ffee0-0000-0000-0000-000000000019",
     "type": "clientst0r.ticket.acknowledged",
     "version": 1,
-    "tenant": "cust-5",
+    "tenant": "org-7",
     "data": {
       "schema": "clientst0r.ticket/1",
       "incident_id": "inc-1042",

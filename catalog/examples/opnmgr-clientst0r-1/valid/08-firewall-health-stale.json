@@ -4,7 +4,7 @@
     "id": "0c0ffee0-0000-0000-0000-00000000000f",
     "type": "opnmgr.firewall.health",
     "version": 1,
-    "tenant": "org-7",
+    "tenant": "cust-5",
     "data": {
       "schema": "opnmgr.firewall.health/1",
       "firewall": {
