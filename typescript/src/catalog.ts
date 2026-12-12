@@ -106,9 +106,10 @@ export function stripUnknown(schema: Obj, value: unknown, schemas: Record<string
 }
 
 function readJson(p: string): any {
-  const size = statSync(p).size;
-  if (size > CATALOG_MAX_FILE_BYTES) throw fail('catalog_file_too_large', `${p} is ${size} bytes`);
-  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { throw fail('catalog_malformed', `${p} is not valid JSON`); }
+  // Read once and check what was read (no stat-then-read race).
+  const buf = readFileSync(p);
+  if (buf.length > CATALOG_MAX_FILE_BYTES) throw fail('catalog_file_too_large', `${p} is ${buf.length} bytes`);
+  try { return JSON.parse(buf.toString('utf8')); } catch { throw fail('catalog_malformed', `${p} is not valid JSON`); }
 }
 
 export function catalogFiles(root: string): string[] {
