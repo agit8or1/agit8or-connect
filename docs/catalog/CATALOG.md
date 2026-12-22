@@ -91,7 +91,7 @@ Hosts never contact GitHub (or anything else) for the catalog at run time, login
 Catalog releases are versioned `MAJOR.MINOR.PATCH` (`catalog_version`), independently of the SDK version:
 
 ```bash
-python tools/build_catalog.py --write-manifest 0.3.0   # in the pull request that changes the catalog
+python tools/build_catalog.py --write-manifest 0.4.0   # in the pull request that changes the catalog
 python tools/build_catalog.py --check                  # CI
 ```
 

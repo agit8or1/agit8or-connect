@@ -47,6 +47,14 @@
       "data_schema": "msp.ticket-1",
       "optional": false,
       "status": "planned"
+    },
+    {
+      "type": "rem0te.device.health",
+      "sender": "rem0te",
+      "receiver": "clientst0r",
+      "data_schema": "rem0te.device.health-1",
+      "optional": true,
+      "status": "planned"
     }
   ]
 }

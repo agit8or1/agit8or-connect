@@ -7,6 +7,9 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- ClientSt0r hub kits, catalog 0.4.0 with endpoint and backup health for the hub, and optional
+  customer-directory/1 for explicitly selected company imports in either direction.
+
 - Offline app kits, negotiated route selection and transactional revision tracking in Python,
   TypeScript and PHP. Reference Quick Connect now retains profile negotiation on both sides.
 

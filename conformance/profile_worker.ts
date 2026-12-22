@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from "node:sqlite";
-import { prepareSync, syncRoutes, applySync, generatePrivateKey, keyring, loadCatalog, publicJwk, signEvent, verifyEvent } from '../typescript/src/index.ts';
+import { previewCustomers, applyCustomer, prepareSync, syncRoutes, applySync, generatePrivateKey, keyring, loadCatalog, publicJwk, signEvent, verifyEvent } from '../typescript/src/index.ts';
 const catalog = loadCatalog(fileURLToPath(new URL('../catalog/',import.meta.url)));
 const input = JSON.parse(readFileSync(0,'utf8'));
 const key = generatePrivateKey();
@@ -36,4 +36,20 @@ for (const e of events) {
   assert.equal(calls,1);
 }
 db.close();
+if (input.customer) {
+  const {binding,response,plan} = input.customer;
+  const lookup = async () => null;
+  assert.deepEqual(await previewCustomers(binding,response,lookup),plan);
+  const decision = {action:'link',local_id:'company-42',review:plan[0].review};
+  let calls = 0;
+  const write = async (action:string,row:unknown,target:string|null) => {
+    assert.equal(action,'link');
+    assert.deepEqual(row,plan[0]);
+    assert.equal(target,'company-42');
+    calls++;
+  };
+  await applyCustomer(binding,response,lookup,decision,write);
+  await assert.rejects(applyCustomer(binding,response,lookup,{...decision,review:'stale'},write));
+  assert.equal(calls,1);
+}
 process.stdout.write(JSON.stringify({ jwk:publicJwk(key),events }));

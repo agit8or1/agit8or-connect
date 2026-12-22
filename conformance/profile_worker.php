@@ -2,7 +2,7 @@
 // Test-only. The input is a pipe from the local conformance harness, never a network request.
 declare(strict_types=1);
 require __DIR__ . '/../php/tests/autoload.php';
-use Agit8or\Connect\{Catalog, Sync, Json, Keys, Webhooks};
+use Agit8or\Connect\{Catalog, Directory, ConnectError, Sync, Json, Keys, Webhooks};
 
 $catalog = Catalog::load(__DIR__ . '/../catalog');
 $input = Json::decode(stream_get_contents(STDIN));
@@ -42,5 +42,31 @@ foreach ($input['events'] as $e) {
     }
     $e['headers'] = Webhooks::sign($key, $e['connectionId'], $id, $e['sender'], $e['receiver'], $e['body']);
     $events[] = $e;
+}
+if (isset($input['customer'])) {
+    $c = $input['customer'];
+    $lookup = static fn($key) => null;
+    $plan = Directory::preview($c['binding'], $c['response'], $lookup);
+    if (Json::canonical($plan) !== Json::canonical($c['plan'])) {
+        throw new RuntimeException('Directory mismatch');
+    }
+    $decision = ['action' => 'link', 'local_id' => 'company-42', 'review' => $plan[0]['review']];
+    $calls = 0;
+    $write = static function ($action, $row, $target) use (&$calls, $plan) {
+        if ($action !== 'link' || $row !== $plan[0] || $target !== 'company-42') {
+            throw new RuntimeException('Unexpected customer link');
+        }
+        ++$calls;
+    };
+    Directory::applyCustomer($c['binding'], $c['response'], $lookup, $decision, $write);
+    $decision['review'] = 'stale';
+    try {
+        Directory::applyCustomer($c['binding'], $c['response'], $lookup, $decision, $write);
+        throw new RuntimeException('Stale approval accepted');
+    } catch (ConnectError $e) {
+        if ($calls !== 1) {
+            throw new RuntimeException('Unexpected customer write count');
+        }
+    }
 }
 echo Json::canonical(['jwk' => Keys::publicJwk($key), 'events' => $events]);

@@ -1,17 +1,18 @@
 # ClientSt0r, rem0te, OPNMGR and St0r
 
-Catalog 0.3.0 defines a direct, independently approved connection for each pair. The profiles are
-planned contracts. Reference peers can negotiate them. Application builds must opt in after they
-implement the corresponding handlers. No forwarding or shared administrator authority is implied.
+Catalog 0.4.0 uses ClientSt0r as the hub in the application kits. Three connections carry all
+six directions for a single installation of each product. Import companies in either direction via
+[customer-directory/1](../CUSTOMER_DIRECTORY.md). These planned profiles require host implementations.
+Health events are additive and require separate advertisement and explicit approval.
 
 | Profile | First app sends | Second app sends |
 |---|---|---|
 | [opnmgr-clientst0r/1](OPNMGR_CLIENTST0R_1.md) | Alerts and optional firewall context | Ticket lifecycle |
-| rem0te-clientst0r/1 | Endpoint alerts | Ticket status |
-| st0r-clientst0r/1 | Backup and restore alerts | Ticket status |
-| opnmgr-rem0te/1 | Firewall health | Device health |
-| opnmgr-st0r/1 | Firewall health | Backup health |
-| st0r-rem0te/1 | Backup health | Device health |
+| rem0te-clientst0r/1 | Endpoint alerts and device health | Ticket status |
+| st0r-clientst0r/1 | Backup and restore alerts plus backup health | Ticket status |
+
+The catalog retains opnmgr-rem0te/1, opnmgr-st0r/1 and st0r-rem0te/1 for compatibility.
+The generated hub kits exclude them. The standalone backup feed below is also outside the hub flow.
 
 ## Host responsibilities
 

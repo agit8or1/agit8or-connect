@@ -20,10 +20,12 @@ def grant(remote, local):
     return [{'remote_tenant': remote, 'local_tenant': local, 'scopes': [PUBLISH]}]
 
 
-def make_peer(app, network, catalog):
+def make_peer(app, network, catalog, hub_only=False):
     extensions = {}
     accepted = set()
     for profile in catalog.profiles.values():
+        if hub_only and 'clientst0r' not in profile['applications']:
+            continue
         if app in profile['applications']:
             ext = profile['extension']
             extensions[ext['name']] = [ext['version']]
@@ -40,13 +42,20 @@ class FourAppInterop(unittest.TestCase):
         self.matrix(False)
         self.matrix(True)
 
-    def matrix(self, quick):
+    def test_clientst0r_hub(self):
+        self.matrix(False, hub_only=True)
+        self.matrix(True, hub_only=True)
+
+    def matrix(self, quick, hub_only=False):
         net = Network()
         catalog = load_catalog(str(ROOT_DIR))
-        peers = {app: make_peer(app, net, catalog) for app in APPS}
+        peers = {app: make_peer(app, net, catalog, hub_only) for app in APPS}
         delivered = set()
         connections = []
-        for first, second in itertools.combinations(APPS, 2):
+        pairs = [(a, b) for a, b in itertools.combinations(APPS, 2) if not hub_only or 'clientst0r' in (a, b)]
+        for first, second in pairs:
+            if hub_only and quick:
+                first, second = second, first
             a, b = peers[first], peers[second]
             at, bt = first + '-1', second + '-1'
             if quick:
@@ -98,8 +107,12 @@ class FourAppInterop(unittest.TestCase):
             bc.negotiated.clear()
             inbound = next(e for e in events.values() if e['sender'] == first)
             self.assertEqual(a.send_event(ac.id, inbound['type'], at, {}).status, 403)
-        self.assertEqual(delivered, set(itertools.permutations(APPS, 2)))
-        self.assertTrue(all(len(p.connections) == 3 for p in peers.values()))
+        self.assertEqual(delivered, set(pairs) | {(b, a) for a, b in pairs})
+        for app, peer in peers.items():
+            self.assertEqual(len(peer.connections), 1 if hub_only and app != 'clientst0r' else 3)
+        if hub_only:
+            received = {e['type'] for c in peers['clientst0r'].connections.values() for e in c.received_events}
+            self.assertTrue({'opnmgr.firewall.health', 'st0r.backup.health', 'rem0te.device.health'} <= received)
         for a, ac, b, bc in connections:
             b.revoke(bc.id)
             self.assertEqual(a.send_event(ac.id, 'alert.raised', a.app['type'] + '-1', {}).status, 401)
@@ -136,7 +149,13 @@ class SignedProfileExchange(unittest.TestCase):
                                routes=routes(catalog, local, peer, versions), profile=pid, body=body.decode(), headers=headers, connectionId=connection,
                                sender=env['sender'], receiver=receiver))
         self.assertEqual({e['profile'] for e in events}, set(catalog.profiles))
-        packet = dict(jwk=keys.public_jwk(key), events=events)
+        from agit8or_connect.directory import preview, EXTENSION, SCOPE
+        binding = dict(owner_id='one', connection_id='pair', peer_installation='remote',
+                       active=True, negotiated={EXTENSION: 1}, scopes=[SCOPE])
+        response = dict(customers=[dict(id='1', label='Company', private='omit')])
+        plan = preview(binding, response, lambda key: None)
+        customer = dict(binding=binding, response=response, plan=plan)
+        packet = dict(jwk=keys.public_jwk(key), events=events, customer=customer)
         workers = [('node', 'ts')]
         if os.environ.get('AGIT8OR_CONNECT_REQUIRE_PHP') == '1':
             workers.append(('php', 'php'))
@@ -146,6 +165,7 @@ class SignedProfileExchange(unittest.TestCase):
             proc = subprocess.run([runtime, str(Path(__file__).with_name('profile_worker.' + suffix))],
                                   input=json.dumps(packet), stdout=subprocess.PIPE, check=True, text=True, timeout=30)
             packet = json.loads(proc.stdout)
+            packet['customer'] = customer
             self.assertEqual(len(packet['events']), len(events))
             for original, signed in zip(events, packet['events']):
                 self.assertEqual(signed['body'], original['body'])
@@ -153,3 +173,71 @@ class SignedProfileExchange(unittest.TestCase):
                                          sender=original['sender'], receiver=original['receiver'],
                                          connection_id=original['connectionId'])
                 self.assertEqual(eid, json.loads(original['body'])['id'])
+
+
+class DirectoryOnboarding(unittest.TestCase):
+    def test_empty_installation_in_both_directions(self):
+        from agit8or_connect.directory import EXTENSION, SCOPE, apply_customer, preview
+        from agit8or_connect.scopes import READ
+        from agit8or_connect.reference_peer import API
+        from agit8or_connect.errors import ConnectError
+
+        for spoke in APPS[1:]:
+            for source, destination in [(spoke, 'clientst0r'), ('clientst0r', spoke)]:
+                net = Network()
+                scopes = Catalog([Scope(SCOPE, 'View selected names only', READ)])
+                def peer(name, tenants):
+                    return ReferencePeer(f'https://{name}.example.test', net, app_type=name, catalog=scopes,
+                                         tenants=tenants, extensions={EXTENSION: [1]})
+                src = peer(source, {'1': 'Example Co', '2': 'Private Co'})
+                dst = peer(destination, {})
+                ac = dst.start_pairing(src.base, src.create_invitation(), requested_scopes=[SCOPE])
+                src.approve(ac.request_id, scopes=[SCOPE], tenant_grants=[])
+                self.assertEqual(dst.poll(ac.id), 'approved')
+                dst.accept(ac.id)
+                bc = src.connections[src.requests[ac.request_id]]
+                def fetch():
+                    return dst.call(ac.id, 'GET', src.url(API + '/customer-directory'))
+                self.assertEqual(json.loads(fetch().body), {'customers': []})
+                bc.directory_ids.append('1')
+                response = json.loads(fetch().body)
+                self.assertEqual(response, {'customers': [{'id': '1', 'label': 'Example Co'}]})
+                b = dict(active=True, owner_id='owner', connection_id=ac.id, peer_installation=src.installation_id,
+                         negotiated=ac.negotiated, scopes=ac.outbound_scopes)
+                links = {}
+                def write(action, row, target):
+                    self.assertEqual(action, 'create')
+                    self.assertIsNone(target)
+                    dst.tenants['created'] = row['label']
+                    links[row['key']] = dict(local_id='created', local_label=row['label'], last_label=row['label'])
+                row, = preview(b, response, links.get)
+                self.assertEqual(dst.tenants, {})
+                decision = dict(review=row['review'], action='create')
+                self.assertEqual(apply_customer(b, response, links.get, decision, write), 'applied')
+                self.assertEqual(dst.tenants, {'created': 'Example Co'})
+                self.assertFalse(dst.grants.grants or src.grants.grants)
+                with self.assertRaises(ConnectError):
+                    apply_customer(b, response, links.get, decision, write)
+                self.assertEqual(preview(b, response, links.get)[0]['action'], 'unchanged')
+                src.tenants['1'] = 'Example Two'
+                changed = json.loads(fetch().body)
+                self.assertEqual(preview(b, changed, links.get)[0]['action'], 'rename')
+                links[row['key']]['local_label'] = 'Local edit'
+                self.assertEqual(preview(b, changed, links.get)[0]['action'], 'conflict')
+                self.assertEqual(preview(dict(b, owner_id='another'), response, links.get)[0]['action'], 'new')
+                bc.directory_ids.clear()
+                self.assertEqual(json.loads(fetch().body), {'customers': []})
+                bc.negotiated.clear()
+                self.assertEqual(fetch().status, 403)
+                src.revoke(bc.id)
+                with self.assertRaises(ConnectError):
+                    fetch()
+
+    def test_deny_malformed_and_unapproved(self):
+        from agit8or_connect.directory import directory, EXTENSION, SCOPE
+        from agit8or_connect.errors import ConnectError
+        row = {'id': 'one', 'label': 'Company'}
+        for scopes, rows in [([], [row]), ([SCOPE], [row, row]), ([SCOPE], [{}]),
+                             ([SCOPE], [dict(row, id='x' * 129)]), ([SCOPE], [dict(row, label='')]), ([SCOPE], [row] * 501)]:
+            with self.assertRaises(ConnectError):
+                directory({EXTENSION: 1}, scopes, rows)

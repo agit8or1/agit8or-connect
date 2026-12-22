@@ -115,6 +115,7 @@ class PeerConnection:
     inbound_scopes: List[str] = field(default_factory=list)    # what the peer may do on us
     outbound_scopes: List[str] = field(default_factory=list)   # what we may do on the peer
     peer_requested_scopes: List[str] = field(default_factory=list)
+    directory_ids: List[str] = field(default_factory=list)  # explicit local export selections only
     proposed_tenants: List[dict] = field(default_factory=list)
     request_id: str = ''
     request_jti: str = ''
@@ -176,7 +177,7 @@ class ReferencePeer:
         self.extensions = dict(extensions or {})
         self.profile_catalog = profile_catalog
         self.nonces = ext.NonceIssuer(ext.new_nonce_secret(), clock=clock)
-        self.tenants = dict(tenants or {'cust-1': 'Customer One', 'cust-2': 'Customer Two'})
+        self.tenants = dict(tenants if tenants is not None else {'cust-1': 'Customer One', 'cust-2': 'Customer Two'})
         self.pepper = secrets.token_bytes(32)
         self.invitations: List[dict] = []
         self.connections: Dict[str, PeerConnection] = {}
@@ -286,6 +287,12 @@ class ReferencePeer:
                                                           conn.id, now=self.now()))
             if method == 'POST' and path == f'{API}/events':
                 return self._events(headers, body)
+            if method == 'GET' and path == f'{API}/customer-directory':
+                from .directory import directory
+                conn, scopes = self._authenticate(method, url, headers)
+                shared = [{'id': k, 'label': self.tenants[k]} for k in sorted(conn.directory_ids)
+                          if k in self.tenants]
+                return self._json(200, directory(conn.negotiated, scopes, shared), {'Cache-Control': 'no-store'})
             if path in (f'{API}/capabilities', f'{API}/test', f'{API}/customers', f'{API}/customers/current'):
                 return self._resource(method, url, path, headers)
             if method == 'POST' and path == f'{API}/remote-actions':

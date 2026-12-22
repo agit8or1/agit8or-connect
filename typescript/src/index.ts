@@ -1225,3 +1225,4 @@ export * from './postgres.ts';
 export * from './pg-outbox.ts';
 export * from './st0r-feed.ts';
 export * from './sync.ts';
+export * from './directory.ts';

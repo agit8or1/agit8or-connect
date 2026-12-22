@@ -79,7 +79,21 @@ class HostKits(unittest.TestCase):
                 subprocess.run(cmd, check=True)
                 conf = json.loads((out / 'host.json').read_text())
                 self.assertFalse(conf['enabled'] or conf['grants'] or conf['connections'])
-                self.assertEqual(len(conf['candidate_routes']), 3)
+                peers = ['opnmgr', 'rem0te', 'st0r'] if app == 'clientst0r' else ['clientst0r']
+                self.assertEqual(conf['allowed_peers'], peers)
+                self.assertEqual(sorted(conf['candidate_routes']), peers)
+                self.assertEqual(conf['hub'], 'clientst0r')
+                self.assertEqual(conf['candidate_extensions'].pop('customer-directory'), [1])
+                self.assertEqual(conf['directory'], dict(enabled=False, shared_ids=[], scope='customers:discover'))
+                self.assertEqual(conf['candidate_extensions'],
+                                 {a + '-clientst0r': [1] for a in (peers if app == 'clientst0r' else [app])})
+                for spoke, health in [('opnmgr', 'opnmgr.firewall.health'), ('rem0te', 'rem0te.device.health'),
+                                      ('st0r', 'st0r.backup.health')]:
+                    if app in ('clientst0r', spoke):
+                        peer = spoke if app == 'clientst0r' else 'clientst0r'
+                        direction = 'in' if app == 'clientst0r' else 'out'
+                        self.assertIn(dict(profile=spoke+'-clientst0r/1', type=health, direction=direction),
+                                      conf['candidate_routes'][peer])
                 for rows in conf['candidate_routes'].values():
                     self.assertEqual({r['direction'] for r in rows}, {'in', 'out'})
                 for name, digest in json.loads((out / 'SHA256SUMS.json').read_text()).items():
