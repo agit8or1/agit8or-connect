@@ -122,3 +122,4 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends node-pg
           node --test typescript/test/postgres.integration.ts
+          node typescript/test/postgres.load.ts

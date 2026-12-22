@@ -39,6 +39,11 @@ test('PostgreSQL contention and recovery on an isolated schema', async t => {
   assert.equal(new Set(hits).size,64);
   assert.equal(await rates.get('bucket',now),64);
 
+  const limiter = new c.AsyncRateLimiter(rates,{ demo:{ limit:10,window:60 } },clock);
+  const decisions = await batch(() => limiter.hit('demo','tenant'));
+  assert.equal(decisions.filter(d => d.allowed).length,10);
+  assert.equal(await limiter.check('demo','other'),1);
+
   const log = new c.PostgresAuditLog(db,clock);
   // Wait until Python has connected, then start both writers on the same schema.
   const python = spawn('python', ['-u','-c',`
@@ -78,8 +83,11 @@ for i in range(16):
   assert.ok((await sources.get()).version > 1);
   const dest = new c.PostgresDestinationStore(db);
   await dest.put(c.newDestination('c','peer.example.test',443,['203.0.113.9/32']),null);
-  assert.equal((await dest.get('c')).version,1);
+  const transport = new c.GuardedTransport(dest,'c');
+  assert.equal((await transport.destination()).version,1);
   assert.equal((await dest.block('c',{})).state,'security_blocked');
+
+  await assert.rejects(transport.destination(),{code:'security_blocked'});
 
   const approvals = new c.PostgresActionApprovalStore(db,clock);
   const r = { id:'one',connection_id:'c',tenant:'t',target:'x',action_type:'demo',params_sha256:c.actionParamsDigest({}),
@@ -90,6 +98,15 @@ for i in range(16):
   assert.equal(await approvals.decide(r.id,true,'admin2'),true);
   assert.equal(await approvals.consume(r.id,{...r,tenant:'other'}),false);
   assert.equal((await batch(() => approvals.consume(r.id,r))).filter(Boolean).length,1);
+
+  const actions = new c.AsyncActionApprovals(approvals,{clock});
+  const action = {connectionId:'c',tenant:'t',target:'x',actionType:'demo',params:{mode:1},
+    operator:'admin1',requiredScope:'x:write'};
+  const req = await actions.request(action);
+  await actions.decide(req.id,true,{adminId:'admin2',reauthenticatedAt:now});
+  const attempts = await Promise.allSettled(Array.from({length:32},() => actions.consume(req.id,action)));
+  assert.equal(attempts.filter(a => a.status === 'fulfilled').length,1);
+  for (const a of attempts) if (a.status === 'rejected') assert.equal(a.reason.code,'action_approval_required');
 
   const queue = new c.PostgresEventQueue(db,{clock,lease:10,maxAge:120});
   const event = {connection_id:'c',event_type:'demo',tenant:'t',body:Buffer.from('{"ok":true}')};

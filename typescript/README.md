@@ -88,18 +88,43 @@ const { clientId, claims } = await replay.authenticateResourceRequest(requestOpt
 | Store | Host usage |
 |---|---|
 | PostgresReplayStore | Await `authenticateResourceRequest`, `verifyClientAssertion` or `verifyDpopProof`. These methods perform verification and the atomic reservation. |
-| PostgresRateLimitStore | Await `hit` and `get` for window counts. Apply your rate policy in the host. |
-| PostgresActionApprovalStore | Await `create`, `get`, `decide` and `consume`. The host enforces reauthentication, kill switch, scopes and tenant authorization. |
+| PostgresRateLimitStore | Use `AsyncRateLimiter` for sliding windows and 429 responses. |
+| PostgresActionApprovalStore | Use `AsyncActionApprovals` with a host-provided kill switch, authenticated administrator identity and reauthentication time. |
 | PostgresSourcePolicyStore | Await `get` and `put`. Supply null on creation and the previous version on update. |
-| PostgresDestinationStore | Await `get`, `put` and `block`. Supply null on creation. Refresh approved destinations before every outbound connection. |
+| PostgresDestinationStore | Await `get`, `put` and `block`. Supply null on creation. Pass the store directly to `GuardedTransport`. Each request awaits a fresh lookup within its total deadline. |
 | PostgresAuditLog | Same methods as SqliteAuditLog. Await each call. PostgreSQL serializes appends across both SDKs. |
 | PostgresEventQueue | Same methods as SqliteEventQueue. Await each call. Concurrent workers skip leased or locked rows, so completion order can differ from queue order. |
 
 These stores are asynchronous. Keep them out of synchronous SDK interfaces such as
-`ReplayStore`, `RateLimiter`, `ActionApprovals` and the guarded transport's destination policy.
+`ReplayStore`, `RateLimiter` and `ActionApprovals`.
 Await the database decision before performing an action. Refuse on storage failures.
 Use the standard READ COMMITTED isolation level for shared audit writers.
 
 The integration test uses a disposable database and creates and drops a random schema.
 Install the host's `pg` driver, Python dependencies from `requirements/postgres.txt`, and set
 `AGIT8OR_CONNECT_TEST_POSTGRES_DSN` before running `node --test test/postgres.integration.ts`.
+
+### Asynchronous host policy
+
+```ts
+const limiter = new AsyncRateLimiter(new PostgresRateLimitStore(db));
+await limiter.check('api.connection', connectionId);
+const transport = new GuardedTransport(new PostgresDestinationStore(db), connectionId);
+const actions = new AsyncActionApprovals(new PostgresActionApprovalStore(db), { killSwitch });
+```
+
+Use trusted server-side identities and timestamps. Await `actions.request(input)` to store a proposal.
+In a separate authenticated admin request, await `actions.decide(id, true, admin)`. The operator
+cannot approve their own proposal. Check current scopes, connection state and tenant grants again
+at execution time. Await `actions.consume(id, action)` before dispatching the exact approved action.
+A stop during consumption can spend the approval while preventing dispatch. Obtain a fresh approval
+after recovery. The callback must return a synchronous boolean.
+
+### PostgreSQL baseline
+
+Run `node test/postgres.load.ts` from the TypeScript directory using the same disposable database
+setup as the integration test. Eight concurrent clients on one host each reserve a unique replay
+key and check a shared rate bucket per cycle. Every tenth cycle includes an audit append.
+The script verifies all totals and the audit chain, reports cycle throughput and p50/p95/p99 latency,
+then drops the generated schema. Set `AGIT8OR_CONNECT_LOAD_SECONDS` from 1 to 600 (default 15).
+Shared CI hardware varies. Use these numbers for regression investigation only.

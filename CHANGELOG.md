@@ -7,6 +7,9 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- TypeScript `AsyncRateLimiter` and `AsyncActionApprovals`, PostgreSQL policy integration tests and an eight-client
+  PostgreSQL baseline with cycle latency percentiles and verified audit records.
+
 - TypeScript audit redaction, signed checkpoints, verified exports and persistent SQLite and PostgreSQL audit logs.
 - Asynchronous PostgreSQL stores for replay, rate limits, destination and source policies, action approvals and
   leased events. CI tests concurrent workers in a disposable schema with the host-provided driver.
@@ -21,6 +24,9 @@ Protocol versions and SDK versions are explained in the README's versioning poli
   verify catalog releases.
 
 ### Changed
+
+- Guarded transport includes the destination lookup in its total deadline and closes timed-out TCP attempts.
+- Approval policies require finite reauthentication times and rate limits reject invalid counter data.
 
 - Python and TypeScript PostgreSQL audit writers now serialize before reading the chain head.
 
