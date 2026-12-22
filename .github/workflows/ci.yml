@@ -111,3 +111,14 @@ jobs:
           AGIT8OR_CONNECT_TEST_POSTGRES_DSN: "postgresql://connect:connect-ci-only@127.0.0.1:5432/connect_test"
           AGIT8OR_CONNECT_REQUIRE_POSTGRES: "1"
         run: python -m unittest -v agit8or_connect.tests.test_storage
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18.0"
+      - name: TypeScript PostgreSQL contention and recovery
+        env:
+          AGIT8OR_CONNECT_TEST_POSTGRES_DSN: "postgresql://connect:connect-ci-only@127.0.0.1:5432/connect_test"
+          NODE_PATH: /usr/share/nodejs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends node-pg
+          node --test typescript/test/postgres.integration.ts

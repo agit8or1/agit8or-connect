@@ -12,6 +12,11 @@ import { type ApprovedDestination, type DestinationPolicy, destinationDigest, de
   loadCheckedDestination, sanitizeEvidence, validateDestination } from './destinations.ts';
 
 export const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS connect_audit (
+    seq BIGINT PRIMARY KEY, record TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL,
+    created_at BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS connect_audit_checkpoint (
+    seq BIGINT PRIMARY KEY, hash TEXT NOT NULL, jws TEXT NOT NULL, created_at BIGINT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS connect_event_queue (
         event_id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, seq BIGINT NOT NULL, event_type TEXT NOT NULL,
         tenant TEXT NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL, status TEXT NOT NULL,

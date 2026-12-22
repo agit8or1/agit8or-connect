@@ -1,0 +1,115 @@
+/** Explicit opt-in only. CI supplies node-pg separately from the dependency-free SDK. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { createRequire } from 'node:module';
+import * as c from '../src/index.ts';
+
+test('PostgreSQL contention and recovery on an isolated schema', async t => {
+  const connectionString = process.env.AGIT8OR_CONNECT_TEST_POSTGRES_DSN;
+  assert.ok(connectionString,'a disposable PostgreSQL DSN is required');
+  const { Pool } = createRequire(import.meta.url)('pg');
+  const schema = 'ac_' + randomUUID().replaceAll('-','');
+  const admin = new Pool({ connectionString, max:1 });
+  const pool = new Pool({ connectionString, options:'-c search_path='+schema, max:8 });
+  t.after(async () => {
+    await pool.end();
+    try { await admin.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE'); }
+    finally { await admin.end(); }
+  });
+  await admin.query('CREATE SCHEMA '+schema);
+  const db = new c.PostgresDatabase(pool);
+  await db.migrate();
+  await db.migrate();
+  let now = 1800000000;
+  const clock = () => now;
+  const batch = <T>(fn: (i: number) => Promise<T>, n = 64) => Promise.all(Array.from({length:n},(_,i) => fn(i)));
+
+  const replay = new c.PostgresReplayStore(db,clock);
+  assert.equal((await batch(() => replay.reserve('proof','one',now+2))).filter(Boolean).length,1);
+  now += 2;
+  assert.equal(await replay.reserve('proof','one',now+2),true);
+  now += 3;
+  assert.equal(await replay.purge(),1);
+  const rates = new c.PostgresRateLimitStore(db);
+  const hits = await batch(() => rates.hit('bucket',now,60));
+  assert.equal(new Set(hits).size,64);
+  assert.equal(await rates.get('bucket',now),64);
+
+  const log = new c.PostgresAuditLog(db,clock);
+  // Wait until Python has connected, then start both writers on the same schema.
+  const python = spawn('python', ['-u','-c',`
+import os
+from agit8or_connect.storage import PostgresBackend, SqlAuditLog
+backend = PostgresBackend(os.environ['AGIT8OR_CONNECT_TEST_POSTGRES_DSN'])
+log = SqlAuditLog(backend)
+assert log.head() is None
+print('ready')
+input()
+for i in range(16):
+    log.append({'op':'python', 'i':i})
+`], { cwd:new URL('../../python/',import.meta.url), stdio:['pipe','pipe','inherit'],
+    env:{ ...process.env,PGOPTIONS:'-c search_path='+schema }, timeout:60000 });
+  const finished = once(python,'close');
+  const output = createInterface({ input:python.stdout });
+  const ready = await Promise.race([once(output,'line'),finished]);
+  assert.equal(ready[0],'ready');
+  python.stdin.end('go\n');
+  const [written,[exitCode]] = await Promise.all([
+    batch(i => log.append({ op:'check',i,password:'private test value' })),finished
+  ]);
+  assert.equal(exitCode,0);
+  assert.equal(new Set(written.map(r => r.seq)).size,64);
+  const key = c.generatePrivateKey();
+  const cp = await log.checkpoint(key,'test');
+  assert.deepEqual(await log.checkpoints(),[cp]);
+  const entries = await log.entries();
+  assert.equal(c.auditExport(entries,cp.jws,key,'test').entries.length,80);
+  assert.equal(entries.filter(e => (e.record as { op:string }).op === 'python').length,16);
+  assert.equal(JSON.stringify(entries).includes('private test value'),false);
+
+  const sources = new c.PostgresSourcePolicyStore(db);
+  await sources.put(new c.SourcePolicy(1),null);
+  const edits = await Promise.allSettled([2,3].map(n => sources.put(new c.SourcePolicy(n),1)));
+  assert.equal(edits.filter(e => e.status === 'fulfilled').length,1);
+  assert.ok((await sources.get()).version > 1);
+  const dest = new c.PostgresDestinationStore(db);
+  await dest.put(c.newDestination('c','peer.example.test',443,['203.0.113.9/32']),null);
+  assert.equal((await dest.get('c')).version,1);
+  assert.equal((await dest.block('c',{})).state,'security_blocked');
+
+  const approvals = new c.PostgresActionApprovalStore(db,clock);
+  const r = { id:'one',connection_id:'c',tenant:'t',target:'x',action_type:'demo',params_sha256:c.actionParamsDigest({}),
+    operator:'admin1',required_scope:'x:write',requested_at:now,expires_at:now+60 };
+  await approvals.create(r);
+  assert.equal((await approvals.get(r.id))?.requested_at,now);
+  assert.equal(await approvals.decide(r.id,true,'admin1'),false);
+  assert.equal(await approvals.decide(r.id,true,'admin2'),true);
+  assert.equal(await approvals.consume(r.id,{...r,tenant:'other'}),false);
+  assert.equal((await batch(() => approvals.consume(r.id,r))).filter(Boolean).length,1);
+
+  const queue = new c.PostgresEventQueue(db,{clock,lease:10,maxAge:120});
+  const event = {connection_id:'c',event_type:'demo',tenant:'t',body:Buffer.from('{"ok":true}')};
+  const seq = await batch(i => queue.enqueue({...event,event_id:String(i)}));
+  assert.equal(new Set(seq).size,64);
+  const claims = await batch(i => queue.claim('c','worker'+i,8),8);
+  assert.equal(new Set(claims.flat().map(r => r.event_id)).size,64);
+  assert.equal(claims.flat().length,64);
+  const id = claims[0][0].event_id;
+  assert.equal(await queue.recordFailure(id,'worker0',{reached:false,retryAt:now}),'pending');
+  assert.equal((await queue.claim('c','retry'))[0].attempts,0);
+  assert.equal(await queue.recordFailure(id,'retry',{reached:true,httpStatus:403}),'dead');
+  assert.equal(await queue.requeue(id),true);
+  now += 11;
+  assert.equal(await queue.markDelivered(claims[1][0].event_id,'worker1'),false);
+  const rows = await queue.claim('c','recovery',64);
+  assert.equal(rows.length,64);
+  assert.equal(await queue.markDelivered(rows[0].event_id,'recovery'),true);
+  now += 121;
+  assert.deepEqual(await queue.claim('c','expire',1),[]);
+  assert.equal(await queue.cancelConnection('c'),62);
+  assert.deepEqual(await queue.counts('c'),{cancelled:62,dead:1,delivered:1});
+});

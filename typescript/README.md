@@ -52,3 +52,54 @@ and deduplicate event IDs on receipt. Recheck active grants before sending. Call
 or `recordFailure` with `reached: false` for an unreachable peer. Audit manual requeues, which retain
 the original ID. Cancel pending rows on revocation and gate new enqueues in the host.
 See [host tests](test/host.test.ts) and the [shared database test](../conformance/test_60_shared_sqlite.py).
+
+## Audit records and checkpoints
+
+Use a dedicated installation audit key. Store identifiers, operation names and outcomes only.
+Redaction is a fallback for common secret fields and token formats. Keep raw requests, customer
+content and error bodies out of the log.
+
+```ts
+const log = new SqliteAuditLog(db);
+log.append({ op: 'connection.approved', connection_id: 'c1' });
+const anchor = log.checkpoint(auditPrivateKey, issuer);
+const bundle = auditExport(log.entries(), anchor.jws, auditPublicKey, issuer);
+```
+
+Save each signed checkpoint outside the writer's control. Keep its public key and issuer alongside
+the independently retained checkpoint. Checkpoints are unique per sequence. For incremental
+exports, read entries after the retained sequence and pass the verified prior head as the fifth
+argument to `auditExport`. Read through the checkpoint sequence exactly, paging in batches of at
+most 100,000 rows. When writes continue during export, exclude later entries. Verify the expected
+start and end sequences as well as the bundle before accepting a specific reporting period.
+
+## PostgreSQL
+
+Use a host-managed pool with the `pg` connection interface. The SDK has no driver dependency.
+Run migrations once during deployment with a role that can create tables and indexes.
+
+```ts
+const db = new PostgresDatabase(pool);
+await db.migrate();
+const replay = new PostgresReplayStore(db);
+const { clientId, claims } = await replay.authenticateResourceRequest(requestOptions);
+```
+
+| Store | Host usage |
+|---|---|
+| PostgresReplayStore | Await `authenticateResourceRequest`, `verifyClientAssertion` or `verifyDpopProof`. These methods perform verification and the atomic reservation. |
+| PostgresRateLimitStore | Await `hit` and `get` for window counts. Apply your rate policy in the host. |
+| PostgresActionApprovalStore | Await `create`, `get`, `decide` and `consume`. The host enforces reauthentication, kill switch, scopes and tenant authorization. |
+| PostgresSourcePolicyStore | Await `get` and `put`. Supply null on creation and the previous version on update. |
+| PostgresDestinationStore | Await `get`, `put` and `block`. Supply null on creation. Refresh approved destinations before every outbound connection. |
+| PostgresAuditLog | Same methods as SqliteAuditLog. Await each call. PostgreSQL serializes appends across both SDKs. |
+| PostgresEventQueue | Same methods as SqliteEventQueue. Await each call. Concurrent workers skip leased or locked rows, so completion order can differ from queue order. |
+
+These stores are asynchronous. Keep them out of synchronous SDK interfaces such as
+`ReplayStore`, `RateLimiter`, `ActionApprovals` and the guarded transport's destination policy.
+Await the database decision before performing an action. Refuse on storage failures.
+Use the standard READ COMMITTED isolation level for shared audit writers.
+
+The integration test uses a disposable database and creates and drops a random schema.
+Install the host's `pg` driver, Python dependencies from `requirements/postgres.txt`, and set
+`AGIT8OR_CONNECT_TEST_POSTGRES_DSN` before running `node --test test/postgres.integration.ts`.
