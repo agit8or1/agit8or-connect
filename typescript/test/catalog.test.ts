@@ -39,6 +39,31 @@ test('contract fixtures: sender strict, receiver drops unknown members', () => {
   }
 });
 
+test('msp-* fixtures: sender strict, receiver drops unknown members', () => {
+  const cat = c.loadCatalog(ROOT);
+  for (const pid of ['msp-asset/1', 'msp-ticket-sync/1', 'msp-endpoint-inventory/1']) {
+    const dir = join(ROOT, 'examples', pid.replace('/', '-'));
+    for (const kind of ['valid', 'invalid']) {
+      const files = readdirSync(join(dir, kind)).sort();
+      assert.ok(files.length, `${pid} ${kind}`);
+      for (const f of files) {
+        const doc = JSON.parse(readFileSync(join(dir, kind, f), 'utf8'));
+        const env = doc.envelope;
+        const sent = cat.validateEventData(pid, env.type, env.data);
+        const r = cat.receiveEventData(pid, env.type, env.data);
+        if (kind === 'valid') {
+          assert.deepEqual(sent, [], f);
+          assert.deepEqual(r, { data: env.data, errors: [] }, f);
+        } else {
+          assert.ok(sent.length > 0, f);
+          if (doc.receiver_outcome === 'refused') assert.ok(r.errors.length > 0, f);
+          else { assert.deepEqual(r.errors, [], f); assert.ok(!JSON.stringify(r.data).includes(doc.dropped), f); }
+        }
+      }
+    }
+  }
+});
+
 test('signed release, tampering, rollback and capability review', () => {
   const dir = mkdtempSync(join(tmpdir(), 'a8c-cat-'));
   try {

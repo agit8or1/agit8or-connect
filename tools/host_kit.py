@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'python'))
 from agit8or_connect.catalog import verify_release
 from agit8or_connect.sync import routes
 
-PIN = 'c7f8ad36c7ebc59426510bfde6363726652437d0fd813211220a951fdbaa1332'
+PIN = '657450b953ae990c9bc7062ba4e84ed03c66ec4adbd1de0f3d3bdc83a5a5a9f4'
 HUB = 'clientst0r'
 SDK = {'clientst0r': 'python', 'opnmgr': 'php', 'rem0te': 'typescript', 'st0r': 'typescript'}
 
@@ -35,6 +35,7 @@ def export(app, out):
         'php': ('src', '*.php', 'composer.json'),
     }[sdk]
     paths = [ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
+             ROOT / 'docs/profiles/MSP_SHARED_CONTRACTS.md',
              ROOT / 'docs/QUICK_CONNECT_SPECIFICATION.md', ROOT / 'docs/PRODUCTION_READINESS.md', ROOT / 'integration/sync.sql',
              ROOT / sdk / metadata, ROOT / sdk / 'README.md']
     if sdk == 'typescript':

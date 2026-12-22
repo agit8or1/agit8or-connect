@@ -85,8 +85,11 @@ class HostKits(unittest.TestCase):
                 self.assertEqual(conf['hub'], 'clientst0r')
                 self.assertEqual(conf['candidate_extensions'].pop('customer-directory'), [1])
                 self.assertEqual(conf['directory'], dict(enabled=False, shared_ids=[], scope='customers:discover'))
+                shared = {'msp-asset': [1], 'msp-ticket-sync': [1]}
+                if app in ('clientst0r', 'rem0te'):
+                    shared['msp-endpoint-inventory'] = [1]
                 self.assertEqual(conf['candidate_extensions'],
-                                 {a + '-clientst0r': [1] for a in (peers if app == 'clientst0r' else [app])})
+                                 dict(shared, **{a + '-clientst0r': [1] for a in (peers if app == 'clientst0r' else [app])}))
                 for spoke, health in [('opnmgr', 'opnmgr.firewall.health'), ('rem0te', 'rem0te.device.health'),
                                       ('st0r', 'st0r.backup.health')]:
                     if app in ('clientst0r', spoke):
