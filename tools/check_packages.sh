@@ -5,11 +5,13 @@ out=$(realpath -m "${1:?output directory}")
 mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -R python typescript "$work/"
+mkdir "$work/python" "$work/typescript"
+cp -R python/{agit8or_connect,README.md,pyproject.toml,LICENSE} "$work/python/"
+cp -R typescript/{src,build.mjs,package.json,README.md,LICENSE} "$work/typescript/"
 if python -c 'import build' 2>/dev/null; then
   python -m build "$work/python" --outdir "$out"
 else
-(cd "$work/python" && python -c 'import sys, setuptools.build_meta as b; out=sys.argv[1]; b.build_sdist(out); b.build_wheel(out)' "$out")
+  (cd "$work/python" && python -c 'import sys, setuptools.build_meta as b; out=sys.argv[1]; b.build_sdist(out); b.build_wheel(out)' "$out")
 fi
 (cd "$work/typescript" && npm pack --pack-destination "$out")
 mkdir -p "$work/agit8or-connect-php"

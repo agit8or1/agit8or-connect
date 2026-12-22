@@ -529,6 +529,8 @@ class ReferencePeer:
         if (kid and kid not in conn.remote_keys) or self.now() >= conn.remote_keys_expire_at:
             if self.now() - conn.remote_keys_fetched_at >= 60:
                 self._refresh_remote_keys(conn)
+            if self.now() >= conn.remote_keys_expire_at:
+                raise ConnectError('key_refresh_required', 'peer key refresh unavailable', 503)
 
     def _refresh_remote_keys(self, conn: PeerConnection):
         conn.remote_keys_fetched_at = self.now()
@@ -708,6 +710,7 @@ class ReferencePeer:
                                        responder_installation=info.installation_id, request_jti=claims['jti'],
                                        now=self.now())
         conn.remote_keys = {rjwk['kid']: keys.public_key_from_jwk(rjwk)}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_connection_id = ack['connection_id']
         conn.request_id, conn.request_jti, conn.request_jws = data['request_id'], claims['jti'], req
         conn.sas = pairing.short_authentication_string(pairing.transcript_hash(
@@ -833,7 +836,7 @@ class ReferencePeer:
                           timestamp=self.now())
         return self.network.request('POST', conn.remote_endpoints['events'], h, body)
 
-    def rotate(self, conn_id: str, overlap: int = 3600) -> bool:
+    def rotate(self, conn_id: str, overlap: int = 3600, *, publish_staged=None) -> bool:
         """Stage a new key, prove the peer accepts it, then promote; on
         failure the new key is marked failed and the old one stays active."""
         conn = self.connections[conn_id]
@@ -841,6 +844,8 @@ class ReferencePeer:
         new = self._new_key(conn, state=rotation.STAGED)
         new_kid = keys.thumbprint(new)
         try:
+            if publish_staged is not None:
+                publish_staged()
             self.get_token(conn_id, key=new)
         except ConnectError:
             conn.keys[new_kid]['state'] = rotation.transition(rotation.STAGED, 'validation_failed')
@@ -947,6 +952,7 @@ class ReferencePeer:
         conn.remote_endpoints = info.endpoints
         conn.negotiated = self._negotiate(info.raw, info.url)
         conn.remote_keys = {ack_jwk['kid']: keys.public_key_from_jwk(ack_jwk)}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_connection_id = ack['connection_id']
         conn.request_id, conn.request_jti, conn.request_jws = data['request_id'], eclaims['jti'], exch
         conn.sas = qc.sas(qc.transcript_from_messages(att['invitation'], resp['accept'], exch))
@@ -1013,6 +1019,7 @@ class ReferencePeer:
         conn.remote_app = claims['app']
         conn.remote_connection_id = claims['connection_id']
         conn.remote_keys = {grant['jwk']['kid']: keys.public_key_from_jwk(grant['jwk'])}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_endpoints = info.endpoints
         conn.negotiated = self._negotiate(info.raw, info.url)
         conn.peer_requested_scopes = list(claims.get('requested_scopes') or [])

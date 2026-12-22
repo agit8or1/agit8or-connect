@@ -33,6 +33,14 @@ jobs:
         run: |
           python -m pip install --require-hashes -r requirements/tools.txt
           bash tools/check_packages.sh "$RUNNER_TEMP/artifacts"
+          for role in clientst0r opnmgr rem0te st0r; do
+            python tools/host_kit.py --app "$role" --output "$RUNNER_TEMP/$role"
+            tar -czf "$RUNNER_TEMP/artifacts/$role-kit.tar.gz" -C "$RUNNER_TEMP" "$role"
+          done
+          cd "$RUNNER_TEMP/artifacts"
+          echo "$GITHUB_SHA" > SOURCE_COMMIT
+          sha256sum * > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Vector checksums
         working-directory: test-vectors
         run: sha256sum -c ../conformance/VECTORS.sha256
@@ -58,6 +66,15 @@ jobs:
         run: |
           (cd python && python ../examples/python/quick_connect_peers.py)
           node examples/typescript/quick_connect_messages.ts
+
+      - name: Retain tested packages and disabled integration kits
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: connect-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/artifacts/
+          if-no-files-found: error
+          retention-days: 30
 
   php:
     # The PHP SDK on the shared vectors, the catalog fixtures, and interoperability with the Python SDK. Uses
