@@ -1217,4 +1217,7 @@ export * from './catalog.ts';
 export * from './host.ts';
 export * from './lifecycle.ts';
 export * from './sources.ts';
-export * from './outbox.ts';
+export { SqliteEventQueue, type ClaimedEvent, type EventInput } from './outbox.ts';
+export * from './audit.ts';
+export * from './postgres.ts';
+export * from './pg-outbox.ts';

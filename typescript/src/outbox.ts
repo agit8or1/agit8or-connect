@@ -1,15 +1,15 @@
 /** At-least-once event delivery. Shares the Python SqlEventQueue tables and Unix-second timestamps. */
 import { ConnectError, type SqliteDatabase } from './index.ts';
 
-const permanent = new Set([400,401,403,404,405,409,410,413,415,422]);
+export const permanent = new Set([400,401,403,404,405,409,410,413,415,422]);
 const failure = 'event_queue_unavailable';
-interface EventInput {
+export interface EventInput {
   event_id: string; connection_id: string; event_type: string; tenant: string; body: Uint8Array;
 }
 export interface ClaimedEvent extends Omit<EventInput,'connection_id'|'body'> {
   body: Buffer; seq: number; attempts: number; reached_attempts: number; created_at: number;
 }
-function positive(n: number) {
+export function positive(n: number) {
   if (!Number.isSafeInteger(n) || n < 1) throw new ConnectError('invalid_request','positive integer required');
   return n;
 }
