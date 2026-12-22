@@ -86,7 +86,9 @@ class RepositoryCatalog(unittest.TestCase):
         # OPNManager shipped its connector in 3.86.0 as a preview: preview, never 'available'.
         op = c.applications['opnmgr']['connect']
         self.assertEqual(op['status'], 'preview')
-        self.assertTrue(all(i['status'] == 'preview' for i in op['scopes'] + op['events'] + op['profiles']))
+        self.assertTrue(all(i['status'] == 'preview' for i in op['scopes'] + op['events']))
+        for profile in op['profiles']:
+            self.assertEqual(profile['status'], 'preview' if profile['id'] == PROFILE else 'planned')
         # Agit8or Connect itself is a preview, so no application claims 'available' Connect support.
         for app in c.applications.values():
             self.assertNotEqual(app['connect']['status'], 'available', app['id'])

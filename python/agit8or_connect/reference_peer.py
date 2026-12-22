@@ -155,7 +155,7 @@ class ReferencePeer:
                  quick_connect: bool = False, egress: Optional[List[str]] = None,
                  source_address: Optional[str] = None, replay=None, rate_limiter: Optional[RateLimiter] = None,
                  elevated: Optional[ElevatedGrantPolicy] = None, actions: Optional[ActionApprovals] = None,
-                 extensions: Optional[dict] = None):
+                 extensions: Optional[dict] = None, profile_catalog=None):
         self.base = base_url.rstrip('/')
         self.network = network
         self.installation_id = str(uuid.uuid4())
@@ -174,6 +174,7 @@ class ReferencePeer:
         # Post-1.1 negotiated extensions (extensions.py). Off unless asked for, so the default reference peer
         # still publishes exactly the 1.0 / 1.1 discovery document.
         self.extensions = dict(extensions or {})
+        self.profile_catalog = profile_catalog
         self.nonces = ext.NonceIssuer(ext.new_nonce_secret(), clock=clock)
         self.tenants = dict(tenants or {'cust-1': 'Customer One', 'cust-2': 'Customer Two'})
         self.pepper = secrets.token_bytes(32)
@@ -210,8 +211,9 @@ class ReferencePeer:
                 'api_base': self.url(API)}
 
     def document(self) -> dict:
+        publish = self.catalog.get('events:publish')
         doc = discovery.build_document(app=self.app, endpoints=self.endpoints(), catalog=self.catalog,
-                                       events=['alert.raised', 'alert.resolved', 'connect.test'],
+                                       events=list(publish.events) if publish and publish.available else [],
                                        tenant_model={'name': 'customer', 'description': 'A business the '
                                                      'operator serves'})
         if self.qc_advertise:
@@ -594,6 +596,25 @@ class ReferencePeer:
                 allowed.update(sc.events)
         return allowed
 
+    def _profile_data(self, conn, env):
+        """Optional strict profile mode for reference tests. Only use the authenticated peer identities."""
+        matches = []
+        for name, version in conn.negotiated.items():
+            pid = f'{name}/{version}'
+            profile = self.profile_catalog.profiles.get(pid)
+            if not profile or profile['extension'] != {'name': name, 'version': version}:
+                continue
+            for event in profile['events']:
+                if (event['type'] == env['type'] and event['sender'] == conn.remote_app.get('type')
+                        and event['receiver'] == self.app['type']):
+                    matches.append(pid)
+        if len(matches) != 1:
+            raise ConnectError('event_type_not_allowed', 'no unique negotiated direction', 403)
+        data, errors = self.profile_catalog.receive_event_data(matches[0], env['type'], env['data'])
+        if errors:
+            raise ConnectError(INVALID_REQUEST, 'profile data invalid', 400)
+        return data
+
     def _events(self, headers, body) -> Response:
         cid = webhooks._h(headers, webhooks.H_CONNECTION)
         src = self._source()
@@ -616,6 +637,8 @@ class ReferencePeer:
             raise ConnectError('event_type_not_allowed', f'event type {env["type"]} is not allowed', 403)
         if not webhooks.is_connection_event(env):
             authorize(self.grants, conn.id, env.get('tenant', ''), 'events:publish', conn.inbound_scopes)
+            if self.profile_catalog is not None:
+                env['data'] = self._profile_data(conn, env)
         if not self.replay.add('event', f'{conn.id}:{eid}', self.now() + 7 * 86400):
             return self._json(200, {'status': 'duplicate', 'id': eid})
         if env['loop']:

@@ -81,6 +81,16 @@ jobs:
           php php/tests/catalog_test.php
           php php/tests/sdk_test.php
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18.0"
+      - name: Signed profile exchange across Python, TypeScript and PHP
+        working-directory: conformance
+        env:
+          CONFORMANCE_REQUIRE_NODE: "1"
+          AGIT8OR_CONNECT_REQUIRE_PHP: "1"
+        run: python -m unittest -v test_55_four_apps
+
   postgres:
     # Runs the shared-store tests (replay, rate limits, destinations, approvals, concurrent workers)
     # against a real PostgreSQL. This is the only place PostgreSQL evidence comes from.

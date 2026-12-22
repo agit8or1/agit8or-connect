@@ -22,6 +22,12 @@ JSON Schemas, an OpenAPI description and a conformance suite.
 
 Revision 1.1 is additive: nothing in v1 changes, and a 1.0 peer keeps working with a 1.1 peer over the v1 code flow.
 
+## Four-application interoperability
+
+[Pair coverage and host integration](docs/profiles/MSP_INTEROP.md) covers ClientSt0r, rem0te,
+OPNMGR and St0r. All six pairs have reference contracts. Application deployment and live verification
+are tracked separately from SDK tests.
+
 ## Repository layout
 
 | Path | Contents |

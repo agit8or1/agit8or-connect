@@ -45,6 +45,7 @@ Evidence labels used below:
 - TypeScript asynchronous action approvals, sliding-window limits and per-request destination refresh.
 - A single-host PostgreSQL baseline with eight clients, verified counts, audit chain and cycle latency percentiles.
 - PostgreSQL store behaviour in CI, including concurrent reservations, approval consumption, audit appends and event leases on an eight-connection pool.
+- [Four reference roles](profiles/MSP_INTEROP.md) exercise six direct pairs. Installed products still need live checks.
 - A full lifecycle across two installations × two worker processes over HTTPS on 127.0.0.1, including restart,
   DNS change → `security_blocked`, kill switch, and the TypeScript SDK as the calling side.
 - Parsers and verifiers fail with protocol errors on random input (property-based fuzz tests).

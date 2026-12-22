@@ -13,7 +13,7 @@ import unittest
 
 from _support import ROOT, load_schema, schema_errors
 
-EXAMPLES = os.path.join(ROOT, 'catalog', 'examples', 'opnmgr-clientst0r-1')
+EXAMPLES = os.path.join(ROOT, 'catalog', 'examples', '*')
 
 
 class CatalogChecks(unittest.TestCase):

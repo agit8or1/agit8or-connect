@@ -7,6 +7,11 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- Catalog 0.3.0 adds five planned pair profiles alongside opnmgr-clientst0r/1, signed fixture
+  exchange across three SDKs and four-peer conformance checks for all twelve directions.
+- TypeScript adapter for the native rem0te backup v1 dry run and optional push from St0r snapshots.
+  The optional offline host check reads the four local Git checkouts.
+
 - TypeScript `AsyncRateLimiter` and `AsyncActionApprovals`, PostgreSQL policy integration tests and an eight-client
   PostgreSQL baseline with cycle latency percentiles and verified audit records.
 
