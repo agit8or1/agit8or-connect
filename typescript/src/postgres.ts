@@ -237,7 +237,7 @@ export class PostgresActionApprovalStore extends Store {
       const [row] = (await db.query('SELECT * FROM connect_action_approval WHERE id=$1',[id])).rows;
       if (!row) return null;
       for (const k of ['requested_at','expires_at','decided_at','consumed_at']) if (row[k] !== null) row[k] = pgInteger(row[k]);
-      return row;
+      return { ...row, operator: String(row.operator) };
     });
   }
   decide(id: string, approve: boolean, admin: string, now = this.now()) {

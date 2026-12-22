@@ -252,7 +252,7 @@ Updated as the hardening work lands. "Open" means not addressed in this reposito
 | F-10 | Medium | Fixed (P1): `lifecycle` enforces the documented state machine (active only from testing with a passing test, kill switch), failure classes, reconnect ladder / circuit, health hysteresis; the in-memory reference peer still uses a simplified subset |
 | F-11 | Medium | Fixed (P0): explicit address tables independent of the runtime, pinned by `addresses.json` |
 | F-12 | Medium | Fixed (P0): pairing request recorded for replay only after the code matches |
-| F-13 | Medium | Partial (P0): TS `authenticateResourceRequest`, scope `Catalog`, stores, approvals, keystore; TypeScript now includes discovery parsing and tenant authorisation (see `typescript/test/host.test.ts`). Persistent audit logs and async PostgreSQL adapters are included. High-level asynchronous policies remain open |
+| F-13 | Medium | Partial (P0): TS `authenticateResourceRequest`, scope `Catalog`, stores, approvals, keystore; TypeScript now includes discovery parsing and tenant authorisation (see `typescript/test/host.test.ts`). Persistent audit logs and async PostgreSQL adapters are included. Asynchronous action approvals and rate limits are covered by `typescript/test/postgres.integration.ts` |
 | F-14 | Medium | Fixed (P1): signed checkpoints, export verification against published checkpoints, redaction (`audit`, `SqlAuditLog`; TS signing and verification); vector `audit-checkpoint.json` |
 | F-16 | Medium | Fixed (P1): `proxy.TrustedProxyResolver` (both SDKs); deployment examples in PRODUCTION_DEPLOYMENT.md |
 | F-15 | Low | Fixed (P0): event-type allowlist and authorisation before the event id is recorded |

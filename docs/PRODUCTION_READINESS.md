@@ -42,6 +42,8 @@ Evidence labels used below:
 - Byte-level agreement of both SDKs on every vector (16 files, pinned by SHA-256).
 - Fail-closed behaviour of every store and the transport when a dependency is missing or tampered with.
 - Multi-worker correctness of replay, rate limits and the event outbox with several OS processes sharing SQLite.
+- TypeScript asynchronous action approvals, sliding-window limits and per-request destination refresh.
+- A single-host PostgreSQL baseline with eight clients, verified counts, audit chain and cycle latency percentiles.
 - PostgreSQL store behaviour in CI, including concurrent reservations, approval consumption, audit appends and event leases on an eight-connection pool.
 - A full lifecycle across two installations × two worker processes over HTTPS on 127.0.0.1, including restart,
   DNS change → `security_blocked`, kill switch, and the TypeScript SDK as the calling side.
@@ -51,7 +53,7 @@ Evidence labels used below:
 
 - Behaviour on a real network with real DNS, real certificates and real proxies.
 - Interoperability with an implementation written by another team.
-- PostgreSQL under concurrent load from many hosts (only functional tests in CI).
+- PostgreSQL under concurrent load from many hosts (CI measures a single host).
 - Side channels, denial-of-service resistance beyond the documented limits, and the host application's own
   security (sign-in, second factor, administrator permissions) on which approvals depend.
 - Any UI.
@@ -79,10 +81,9 @@ implementation.
 ## 5. Roadmap (planned, not implemented)
 
 1. Independent security review of the protocol and both SDKs.
-2. High-level asynchronous TypeScript policies for rate limits, action approvals and destination refresh.
-3. A conformance mode that drives a running installation through pairing with the reference peer over the network
+2. A conformance mode that drives a running installation through pairing with the reference peer over the network
    (opt-in, against a staging host).
-4. Interoperability tests with a second implementation by another team.
-5. Published packages (PyPI, npm) from the draft release workflow, with provenance attestations.
-6. Event forwarding across more than two applications (PROTOCOL §17), as a negotiated extension.
-7. Sustained multi-host PostgreSQL load tests with latency and throughput measurements.
+3. Interoperability tests with a second implementation by another team.
+4. Published packages (PyPI, npm) from the draft release workflow, with provenance attestations.
+5. Event forwarding across more than two applications (PROTOCOL §17), as a negotiated extension.
+6. Sustained multi-host PostgreSQL load tests with latency and throughput measurements.
