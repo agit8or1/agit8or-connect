@@ -1,4 +1,5 @@
 /** Explicit opt-in only. CI supplies node-pg separately from the dependency-free SDK. */
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -27,6 +28,21 @@ test('PostgreSQL contention and recovery on an isolated schema', async t => {
   let now = 1800000000;
   const clock = () => now;
   const batch = <T>(fn: (i: number) => Promise<T>, n = 64) => Promise.all(Array.from({length:n},(_,i) => fn(i)));
+
+  await pool.query(readFileSync(new URL('../../integration/sync.sql',import.meta.url),'utf8'));
+  const change = { profile:'test',type:'test',data:{},revision:1,event_key:'a'.repeat(64),
+    subject_key:'b'.repeat(64),payload_hash:'c'.repeat(64) };
+  let writes = 0;
+  const receive = (fail:boolean) => db.tx('sync_unavailable', client =>
+    c.applySync(async (sql,args) => (await client.query(sql,args)).rows,'postgres',change,async () => {
+      if (fail) throw new Error('simulate rollback');
+      writes++;
+    }));
+  await assert.rejects(receive(true));
+  const outcomes = await batch(() => receive(false));
+  assert.equal(outcomes.filter(x => x === 'duplicate').length,63);
+  assert.equal(outcomes.filter(x => x === 'applied').length,1);
+  assert.equal(writes,1);
 
   const replay = new c.PostgresReplayStore(db,clock);
   assert.equal((await batch(() => replay.reserve('proof','one',now+2))).filter(Boolean).length,1);

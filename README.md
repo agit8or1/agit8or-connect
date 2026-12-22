@@ -5,7 +5,7 @@ screens. Each pair of installations creates a **connection** with its own Ed2551
 sides approve what each side may do and which customers it may reach. After pairing, calls use short-lived
 DPoP-bound OAuth tokens and events are signed webhooks.
 
-This repository holds the open specification, reference SDKs (Python and TypeScript), byte-exact test vectors,
+This repository holds the open specification, reference SDKs (Python, TypeScript and PHP), byte-exact test vectors,
 JSON Schemas, an OpenAPI description and a conformance suite.
 
 > **Status: draft — not yet independently security-reviewed. Do not describe this protocol, the SDKs, or an
@@ -23,6 +23,9 @@ JSON Schemas, an OpenAPI description and a conformance suite.
 Revision 1.1 is additive: nothing in v1 changes, and a 1.0 peer keeps working with a 1.1 peer over the v1 code flow.
 
 ## Four-application interoperability
+
+[Generate an app-specific kit and integrate two-way sync](docs/HOST_SYNC.md).
+Each kit starts disabled and lists the available routes to the other three products.
 
 [Pair coverage and host integration](docs/profiles/MSP_INTEROP.md) covers ClientSt0r, rem0te,
 OPNMGR and St0r. All six pairs have reference contracts. Application deployment and live verification
