@@ -28,9 +28,10 @@ def check_php(repo):
     folder = 'lib/agit8or-connect/src'
     files = run('git', 'ls-tree', '-r', '--name-only', 'HEAD:' + folder, cwd=repo).decode().splitlines()
     expected = sorted(str(p.relative_to(ROOT / 'php/src')) for p in (ROOT / 'php/src').rglob('*.php'))
-    if 'Sync.php' not in files and 'Sync.php' in expected:
-        print('OPNMGR pin refresh pending for Sync.php')
-        expected.remove('Sync.php')
+    for new in ('Sync.php', 'Directory.php'):
+        if new not in files and new in expected:
+            print('OPNMGR pin refresh pending for ' + new)
+            expected.remove(new)
     if not expected or sorted(f for f in files if f.endswith('.php')) != expected:
         raise ValueError('OPNMGR PHP SDK file list differs')
     for name in expected:

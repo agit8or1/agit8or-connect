@@ -25,7 +25,8 @@ Revision 1.1 is additive: nothing in v1 changes, and a 1.0 peer keeps working wi
 ## Four-application interoperability
 
 [Generate an app-specific kit and integrate two-way sync](docs/HOST_SYNC.md).
-Each kit starts disabled and lists the available routes to the other three products.
+ClientSt0r is the hub. Connect rem0te, OPNMGR and St0r to it independently. Each kit starts disabled.
+[Import selected customers in either direction](docs/CUSTOMER_DIRECTORY.md) before mapping operational access.
 
 [Pair coverage and host integration](docs/profiles/MSP_INTEROP.md) covers ClientSt0r, rem0te,
 OPNMGR and St0r. All six pairs have reference contracts. Application deployment and live verification

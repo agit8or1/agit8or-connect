@@ -28,9 +28,14 @@ Keep host-specific adapters outside the vendor tree. No kit contains an installa
    with implemented handlers, destination advertisements, approved event lists and current tenant grants.
    Test both directions with synthetic data. Display the last successful receipt, backlog, conflicts,
    last error and a pause/revoke control per connection. Scope every record by operator and connection.
-4. Repeat for each installation, even if two are the same product connecting to a common peer. Four distinct
-   apps need six connections for all twelve directions. Each pair has independent keys and approvals.
-   No hub, forwarding or transitive trust. Same-product replication is outside these profiles.
+4. Use ClientSt0r as the hub. Connect each rem0te, OPNMGR or St0r installation directly to it with
+   independent keys and approvals. Enforce host.json allowed_peers on both pairing roles, discovery
+   handling, dispatch and receipt. Restrict supported extensions and routes to the kit candidates.
+   The complete signed catalog also contains compatibility profiles outside this topology.
+   Never forward events between spokes. Leave existing independent integrations unchanged on upgrade.
+5. [Import selected companies](CUSTOMER_DIRECTORY.md) in either direction, then approve operational
+   grants separately. Group approved links by ClientSt0r organization. Display source, freshness and
+   conflicts per installation. Return ticket changes only to the originating installation and customer.
 
 Use validated HTTPS throughout, including proxy-to-app hops across trust boundaries. TLS provides transport
 confidentiality. Signed events provide authenticity and integrity. TLS terminators and endpoints can read

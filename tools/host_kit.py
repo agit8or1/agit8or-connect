@@ -11,22 +11,30 @@ sys.path.insert(0, str(ROOT / 'python'))
 from agit8or_connect.catalog import verify_release
 from agit8or_connect.sync import routes
 
-PIN = '65c6e144ff810580d04ec94eb6345511edc713ac42e23bb664f4f7cf1caca2d1'
+PIN = 'c7f8ad36c7ebc59426510bfde6363726652437d0fd813211220a951fdbaa1332'
+HUB = 'clientst0r'
 SDK = {'clientst0r': 'python', 'opnmgr': 'php', 'rem0te': 'typescript', 'st0r': 'typescript'}
 
 
 def export(app, out):
     catalog = verify_release(str(ROOT / 'catalog'), pinned_manifest_sha256=PIN)
-    versions = {p['extension']['name']: p['extension']['version'] for p in catalog.profiles.values()}
-    config = dict(app=app, enabled=False, grants=[], connections=[], catalog_sha256=PIN,
-                  candidate_routes={peer: routes(catalog, app, peer, versions) for peer in SDK if peer != app})
+    peers = sorted(set(SDK) - {HUB}) if app == HUB else [HUB]
+    extensions = {p['extension']['name']: [p['extension']['version']] for p in catalog.profiles.values()
+                  if HUB in p['applications'] and app in p['applications']}
+    versions = {name: values[0] for name, values in extensions.items()}
+    extensions['customer-directory'] = [1]
+    config = dict(app=app, directory=dict(enabled=False, shared_ids=[], scope='customers:discover'),
+                  hub=HUB, role='hub' if app == HUB else 'spoke',
+                  enabled=False, grants=[], connections=[], catalog_sha256=PIN,
+                  allowed_peers=peers, candidate_extensions=extensions,
+                  candidate_routes={peer: routes(catalog, app, peer, versions) for peer in peers})
     sdk = SDK[app]
     sources, suffix, metadata = {
         'python': ('agit8or_connect', '*.py', 'pyproject.toml'),
         'typescript': ('src', '*.ts', 'package.json'),
         'php': ('src', '*.php', 'composer.json'),
     }[sdk]
-    paths = [ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
+    paths = [ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
              ROOT / 'docs/QUICK_CONNECT_SPECIFICATION.md', ROOT / 'docs/PRODUCTION_READINESS.md', ROOT / 'integration/sync.sql',
              ROOT / sdk / metadata, ROOT / sdk / 'README.md']
     paths.extend((ROOT / sdk / sources).rglob(suffix))

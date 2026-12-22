@@ -19,7 +19,7 @@
     "profiles": [
       {
         "id": "st0r-clientst0r/1",
-        "role": "Send alert.raised to clientst0r",
+        "role": "Send alerts and st0r.backup.health to clientst0r, receive ticket status",
         "status": "planned"
       },
       {
@@ -30,6 +30,13 @@
       {
         "id": "st0r-rem0te/1",
         "role": "Send st0r.backup.health to rem0te",
+        "status": "planned"
+      }
+    ],
+    "scopes": [
+      {
+        "scope": "customers:discover",
+        "risk": "read",
         "status": "planned"
       }
     ]

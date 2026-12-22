@@ -44,6 +44,11 @@
         "scope": "events:publish",
         "risk": "write",
         "status": "preview"
+      },
+      {
+        "scope": "customers:discover",
+        "risk": "read",
+        "status": "planned"
       }
     ],
     "events": [
