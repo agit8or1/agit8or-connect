@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { createRequire } from 'node:module';
 import * as c from '../src/index.ts';
 
@@ -37,13 +40,35 @@ test('PostgreSQL contention and recovery on an isolated schema', async t => {
   assert.equal(await rates.get('bucket',now),64);
 
   const log = new c.PostgresAuditLog(db,clock);
-  const written = await batch(i => log.append({ op:'check',i,password:'private test value' }));
+  // Wait until Python has connected, then start both writers on the same schema.
+  const python = spawn('python', ['-u','-c',`
+import os
+from agit8or_connect.storage import PostgresBackend, SqlAuditLog
+backend = PostgresBackend(os.environ['AGIT8OR_CONNECT_TEST_POSTGRES_DSN'])
+log = SqlAuditLog(backend)
+assert log.head() is None
+print('ready')
+input()
+for i in range(16):
+    log.append({'op':'python', 'i':i})
+`], { cwd:new URL('../../python/',import.meta.url), stdio:['pipe','pipe','inherit'],
+    env:{ ...process.env,PGOPTIONS:'-c search_path='+schema }, timeout:60000 });
+  const finished = once(python,'close');
+  const output = createInterface({ input:python.stdout });
+  const ready = await Promise.race([once(output,'line'),finished]);
+  assert.equal(ready[0],'ready');
+  python.stdin.end('go\n');
+  const [written,[exitCode]] = await Promise.all([
+    batch(i => log.append({ op:'check',i,password:'private test value' })),finished
+  ]);
+  assert.equal(exitCode,0);
   assert.equal(new Set(written.map(r => r.seq)).size,64);
   const key = c.generatePrivateKey();
   const cp = await log.checkpoint(key,'test');
   assert.deepEqual(await log.checkpoints(),[cp]);
   const entries = await log.entries();
-  assert.equal(c.auditExport(entries,cp.jws,key,'test').entries.length,64);
+  assert.equal(c.auditExport(entries,cp.jws,key,'test').entries.length,80);
+  assert.equal(entries.filter(e => (e.record as { op:string }).op === 'python').length,16);
   assert.equal(JSON.stringify(entries).includes('private test value'),false);
 
   const sources = new c.PostgresSourcePolicyStore(db);

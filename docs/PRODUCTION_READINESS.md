@@ -22,15 +22,15 @@ Evidence labels used below:
 | Endorsed JWKS rotation | implemented | yes | yes | unit, local network |
 | Signed events, replay / duplicate detection | implemented | yes | yes | unit, local network |
 | Approved-destination transport (address tables, pins, private CA) | implemented | yes | yes | unit, local network (TLS) |
-| Persistent replay / rate-limit / approval / destination stores | implemented | SQLite, PostgreSQL | SQLite (action approvals) + memory | unit (SQLite), multi-process (SQLite), CI service (PostgreSQL) |
+| Persistent replay / rate-limit / approval / destination stores | implemented | SQLite, PostgreSQL | SQLite, async PostgreSQL (action approvals) | unit (SQLite), multi-process (SQLite), CI service (PostgreSQL) |
 | Two-administrator elevated grants | implemented | yes | yes | unit |
 | Per-action approval (`action-approval/1`) | implemented (optional) | yes | yes | unit |
 | Private-key envelope encryption | implemented | yes | yes | unit, vectors |
 | Trusted proxy resolver | implemented | yes | yes | unit, property tests |
 | Source policy engine, change preview, rollback check | implemented | yes | yes | unit, property tests (Python) |
 | Lifecycle state machine, reconnect ladder, circuit breaker | implemented | yes | yes | unit |
-| Durable event outbox | implemented | yes | SQLite | unit, shared Python / Node SQLite |
-| Audit redaction, signed checkpoints, export verification | implemented | yes | verify only | unit, vectors |
+| Durable event outbox | implemented | yes | SQLite, async PostgreSQL | shared SQLite, CI service |
+| Audit redaction, signed checkpoints, export verification | implemented | yes | yes | unit, vectors, shared SQLite, CI service |
 | `dpop-nonce/1`, `actor/1` | implemented (optional) | yes | yes | unit, vectors, local network (nonce) |
 | Reference peer | test code | yes | no | unit, local network |
 | Event forwarding across more than two applications | design note | — | — | none |
@@ -42,7 +42,7 @@ Evidence labels used below:
 - Byte-level agreement of both SDKs on every vector (16 files, pinned by SHA-256).
 - Fail-closed behaviour of every store and the transport when a dependency is missing or tampered with.
 - Multi-worker correctness of replay, rate limits and the event outbox with several OS processes sharing SQLite.
-- PostgreSQL store behaviour in CI (the job fails if PostgreSQL did not actually run).
+- PostgreSQL store behaviour in CI, including concurrent reservations, approval consumption, audit appends and event leases on an eight-connection pool.
 - A full lifecycle across two installations × two worker processes over HTTPS on 127.0.0.1, including restart,
   DNS change → `security_blocked`, kill switch, and the TypeScript SDK as the calling side.
 - Parsers and verifiers fail with protocol errors on random input (property-based fuzz tests).
@@ -67,7 +67,7 @@ implementation.
 | Area | Grade | Reason |
 |---|---|---|
 | Protocol architecture | B+ | Sound key binding, negotiated extensions, downgrade checks; delegation and multi-hop forwarding still design notes |
-| SDK completeness | B | Python complete for host needs; TypeScript has SQLite host stores but lacks a persistent audit log and PostgreSQL adapters |
+| SDK completeness | B | Python complete for host needs; TypeScript PostgreSQL stores require asynchronous host integration |
 | Transport security | A- | Approved destinations, explicit address tables, pins, fail closed; tested on loopback only |
 | Authentication / authorisation | B+ | `private_key_jwt` + DPoP, two-administrator elevation, action approval; depends on host re-authentication |
 | Tenant isolation | B+ | Per-connection grants enforced on every resource and event; tested in unit and reference-peer tests |
@@ -79,10 +79,10 @@ implementation.
 ## 5. Roadmap (planned, not implemented)
 
 1. Independent security review of the protocol and both SDKs.
-2. TypeScript persistent audit log, PostgreSQL adapters and multi-worker load testing.
+2. High-level asynchronous TypeScript policies for rate limits, action approvals and destination refresh.
 3. A conformance mode that drives a running installation through pairing with the reference peer over the network
    (opt-in, against a staging host).
 4. Interoperability tests with a second implementation by another team.
 5. Published packages (PyPI, npm) from the draft release workflow, with provenance attestations.
 6. Event forwarding across more than two applications (PROTOCOL §17), as a negotiated extension.
-7. Load tests of the PostgreSQL stores.
+7. Sustained multi-host PostgreSQL load tests with latency and throughput measurements.

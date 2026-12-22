@@ -7,6 +7,10 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- TypeScript audit redaction, signed checkpoints, verified exports and persistent SQLite and PostgreSQL audit logs.
+- Asynchronous PostgreSQL stores for replay, rate limits, destination and source policies, action approvals and
+  leased events. CI tests concurrent workers in a disposable schema with the host-provided driver.
+
 - TypeScript discovery and tenant resolution, inbound source rules with change preview and rollback checks,
   lifecycle and health tracking, reconnect policy, SQLite source policy store and leased event outbox.
   A conformance test exercises the same SQLite database from Python and Node. No wire or vector changes.
@@ -17,6 +21,8 @@ Protocol versions and SDK versions are explained in the README's versioning poli
   verify catalog releases.
 
 ### Changed
+
+- Python and TypeScript PostgreSQL audit writers now serialize before reading the chain head.
 
 - Catalog 0.2.0: `opnmgr` Connect support moves from `planned` to `preview`, because OPNManager 3.86.0 shipped the
   connector (simulated-peer tests only). Quick Connect is listed as preview, initiator only from 3.87.0, and the sync
