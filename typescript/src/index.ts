@@ -1214,3 +1214,7 @@ export * from './keystore.ts';
 export * from './server.ts';
 export * from './extensions.ts';
 export * from './catalog.ts';
+export * from './host.ts';
+export * from './lifecycle.ts';
+export * from './sources.ts';
+export * from './outbox.ts';

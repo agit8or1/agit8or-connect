@@ -7,6 +7,10 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- TypeScript discovery and tenant resolution, inbound source rules with change preview and rollback checks,
+  lifecycle and health tracking, reconnect policy, SQLite source policy store and leased event outbox.
+  A conformance test exercises the same SQLite database from Python and Node. No wire or vector changes.
+
 - TypeScript catalog support (`typescript/src/catalog.ts`): `loadCatalog`, `verifyCatalogRelease` (pinned digest or
   host-configured Ed25519 keys, exact file match, rollback guard), `capabilityExpansions`, and profile event data
   checks as sender (`validateEventData`) or receiver (`receiveEventData`, unknown members dropped). All three SDKs now

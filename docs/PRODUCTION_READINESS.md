@@ -22,14 +22,14 @@ Evidence labels used below:
 | Endorsed JWKS rotation | implemented | yes | yes | unit, local network |
 | Signed events, replay / duplicate detection | implemented | yes | yes | unit, local network |
 | Approved-destination transport (address tables, pins, private CA) | implemented | yes | yes | unit, local network (TLS) |
-| Persistent replay / rate-limit / approval / destination stores | implemented | SQLite, PostgreSQL | interfaces + memory | unit (SQLite), multi-process (SQLite), CI service (PostgreSQL) |
+| Persistent replay / rate-limit / approval / destination stores | implemented | SQLite, PostgreSQL | SQLite (action approvals) + memory | unit (SQLite), multi-process (SQLite), CI service (PostgreSQL) |
 | Two-administrator elevated grants | implemented | yes | yes | unit |
 | Per-action approval (`action-approval/1`) | implemented (optional) | yes | yes | unit |
 | Private-key envelope encryption | implemented | yes | yes | unit, vectors |
 | Trusted proxy resolver | implemented | yes | yes | unit, property tests |
-| Source policy engine, change preview, rollback check | implemented | yes | planned | unit, property tests |
-| Lifecycle state machine, reconnect ladder, circuit breaker | implemented | yes | planned | unit |
-| Durable event outbox | implemented | yes | planned | unit, multi-process (SQLite) |
+| Source policy engine, change preview, rollback check | implemented | yes | yes | unit, property tests (Python) |
+| Lifecycle state machine, reconnect ladder, circuit breaker | implemented | yes | yes | unit |
+| Durable event outbox | implemented | yes | SQLite | unit, shared Python / Node SQLite |
 | Audit redaction, signed checkpoints, export verification | implemented | yes | verify only | unit, vectors |
 | `dpop-nonce/1`, `actor/1` | implemented (optional) | yes | yes | unit, vectors, local network (nonce) |
 | Reference peer | test code | yes | no | unit, local network |
@@ -67,7 +67,7 @@ implementation.
 | Area | Grade | Reason |
 |---|---|---|
 | Protocol architecture | B+ | Sound key binding, negotiated extensions, downgrade checks; delegation and multi-hop forwarding still design notes |
-| SDK completeness | B | Python complete for host needs; TypeScript lacks source policy, lifecycle, outbox, SQL stores |
+| SDK completeness | B | Python complete for host needs; TypeScript has SQLite host stores but lacks a persistent audit log and PostgreSQL adapters |
 | Transport security | A- | Approved destinations, explicit address tables, pins, fail closed; tested on loopback only |
 | Authentication / authorisation | B+ | `private_key_jwt` + DPoP, two-administrator elevation, action approval; depends on host re-authentication |
 | Tenant isolation | B+ | Per-connection grants enforced on every resource and event; tested in unit and reference-peer tests |
@@ -79,7 +79,7 @@ implementation.
 ## 5. Roadmap (planned, not implemented)
 
 1. Independent security review of the protocol and both SDKs.
-2. TypeScript parity: source policy engine, lifecycle, event outbox, SQL store adapters.
+2. TypeScript persistent audit log, PostgreSQL adapters and multi-worker load testing.
 3. A conformance mode that drives a running installation through pairing with the reference peer over the network
    (opt-in, against a staging host).
 4. Interoperability tests with a second implementation by another team.
