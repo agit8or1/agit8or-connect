@@ -180,6 +180,16 @@
         "id": "opnmgr-clientst0r/1",
         "role": "receiver of alerts, inventory and posture; sender of ticket lifecycle",
         "status": "planned"
+      },
+      {
+        "id": "rem0te-clientst0r/1",
+        "role": "Send clientst0r.ticket.status to rem0te",
+        "status": "planned"
+      },
+      {
+        "id": "st0r-clientst0r/1",
+        "role": "Send clientst0r.ticket.status to st0r",
+        "status": "planned"
       }
     ]
   },
