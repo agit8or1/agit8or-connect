@@ -12,6 +12,16 @@ import { type ApprovedDestination, type DestinationPolicy, destinationDigest, de
   loadCheckedDestination, sanitizeEvidence, validateDestination } from './destinations.ts';
 
 export const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS connect_event_queue (
+        event_id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, seq BIGINT NOT NULL, event_type TEXT NOT NULL,
+        tenant TEXT NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL, status TEXT NOT NULL,
+        attempts BIGINT NOT NULL, reached_attempts BIGINT NOT NULL, next_attempt_at BIGINT NOT NULL,
+        lease_owner TEXT, lease_until BIGINT, last_error TEXT, delivered_at BIGINT, requeued_from TEXT)`,
+  `CREATE INDEX IF NOT EXISTS connect_event_queue_due ON connect_event_queue (connection_id, status, seq)`,
+  `CREATE TABLE IF NOT EXISTS connect_event_seq (connection_id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS connect_source_policy (
+        id TEXT PRIMARY KEY, version BIGINT NOT NULL, document TEXT NOT NULL, digest TEXT NOT NULL,
+        updated_at BIGINT NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS connect_replay (namespace TEXT NOT NULL, key TEXT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (namespace, key))',
   'CREATE INDEX IF NOT EXISTS connect_replay_expiry ON connect_replay (expires_at)',
   'CREATE TABLE IF NOT EXISTS connect_ratelimit (bucket TEXT NOT NULL, window_start BIGINT NOT NULL, count BIGINT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (bucket, window_start))',

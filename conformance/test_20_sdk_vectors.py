@@ -34,7 +34,7 @@ class TypeScriptSdkVectors(unittest.TestCase):
             self.skipTest('node not installed')
         tests = sorted(os.path.join('test', n) for n in os.listdir(os.path.join(TYPESCRIPT, 'test'))
                        if n.endswith('.test.ts'))
-        r = subprocess.run([node, '--test', *tests], cwd=TYPESCRIPT, capture_output=True, text=True,
+        r = subprocess.run([node, '--test', '--test-reporter=tap', *tests], cwd=TYPESCRIPT, capture_output=True, text=True,
                            env=dict(os.environ, AGIT8OR_CONNECT_VECTORS=VECTORS), timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-4000:] + r.stderr[-2000:])
         self.assertIn('# fail 0', r.stdout)

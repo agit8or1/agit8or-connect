@@ -22,12 +22,33 @@ optional Quick Connect extensions) is in the same file, after the v1 functions:
 `checkBase` / `checkRedirectUri`, `buildProbeResponse` /
 `validateProbeResponse`. `test/qc.test.ts` verifies `test-vectors/qc-*.json`.
 
-## Not included: an outbound HTTP transport
+## Host integration
 
-Unlike the Python SDK (`agit8or_connect.http.MinimalGuardedTransport`), this SDK
-does **not** ship a guarded HTTP client. It builds and verifies messages; sending
-them is up to the host. Whatever client you use MUST follow the outbound rules of
-[`../docs/IP_ALLOWLIST_AND_BOOTSTRAP.md`](../docs/IP_ALLOWLIST_AND_BOOTSTRAP.md)
-(HTTPS only, TLS ≥ 1.2 with verification, no redirects, no proxies, destination
-address checked at connect time after DNS resolution, loopback / link-local /
-metadata always refused). A guarded TypeScript transport is planned.
+Use `discover(transport, base)` with a configured `GuardedTransport` and an approved destination.
+Set `maxResponseBytes` to 262144 for discovery. The parser validates known endpoints against the
+discovery origin. Use `parseDiscoveryDocument` for an already fetched document and
+`advertisedExtensions` for Quick Connect negotiation.
+
+For a named resource request, resolve the peer address with trusted proxy settings. Evaluate
+`SourcePolicy` for the route and claimed connection first. Return the same 403 on every refusal
+and keep the reason internal. After authentication, call `checkSourceBinding` with the proven connection
+ID. Check active state, revocation time and current connection scopes, then call
+`authorizeTenant(resolver, connectionId, remoteTenantId, scope, tokenScopes)` and use only its
+`localTenant`. The host supplies a synchronous resolver and refreshes grants for each request.
+
+Run `db.migrate()` on a `SqliteDatabase` before using `SqliteSourcePolicyStore` or `SqliteEventQueue`.
+Use `previewSourceChange` before edits, enforce second approval when requested and call
+`checkSourceRollback` before restoring rules with an increased version. Pass the previous version
+to `put` (null for creation). The TypeScript check conservatively flags dropped denies and extended
+allow lifetimes. Apply these checks consistently at the host when sharing a database across SDKs.
+
+Persist `Circuit` and `Health` per connection. Use Unix seconds. Serialize probe decisions, schedule
+retries at `nextAttemptAt` and report every probe result to `ReconnectPolicy`. A blocked circuit needs
+administrator intervention and retesting through `transition`. The host owns timers and recovery of
+interrupted probes.
+
+The outbox provides at-least-once delivery. Use a unique worker ID per claim, finish within the lease,
+and deduplicate event IDs on receipt. Recheck active grants before sending. Call `markDelivered` on success
+or `recordFailure` with `reached: false` for an unreachable peer. Audit manual requeues, which retain
+the original ID. Cancel pending rows on revocation and gate new enqueues in the host.
+See [host tests](test/host.test.ts) and the [shared database test](../conformance/test_60_shared_sqlite.py).
