@@ -938,6 +938,7 @@ class ReferencePeer:
         conn.remote_installation = accept['iss']
         conn.remote_app = dict(accept['app'])
         conn.remote_endpoints = info.endpoints
+        conn.negotiated = self._negotiate(info.raw, info.url)
         conn.remote_keys = {ack_jwk['kid']: keys.public_key_from_jwk(ack_jwk)}
         conn.remote_connection_id = ack['connection_id']
         conn.request_id, conn.request_jti, conn.request_jws = data['request_id'], eclaims['jti'], exch
@@ -1006,6 +1007,7 @@ class ReferencePeer:
         conn.remote_connection_id = claims['connection_id']
         conn.remote_keys = {grant['jwk']['kid']: keys.public_key_from_jwk(grant['jwk'])}
         conn.remote_endpoints = info.endpoints
+        conn.negotiated = self._negotiate(info.raw, info.url)
         conn.peer_requested_scopes = list(claims.get('requested_scopes') or [])
         conn.proposed_tenants = pairing.tenant_list(claims.get('proposed_tenants'))
         conn.request_id, conn.request_jti, conn.request_jws = str(uuid.uuid4()), claims['jti'], token

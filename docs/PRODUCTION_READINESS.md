@@ -12,6 +12,10 @@ Evidence labels used below:
 - **CI service**: the PostgreSQL service container in GitHub Actions;
 - **none**: not tested.
 
+[Direct profile sync](HOST_SYNC.md) has reference coverage for both pairing flows, signed examples,
+SQLite receipts and PostgreSQL contention. Live four-product deployments, MySQL/MariaDB adapter
+validation and independent review remain open.
+
 ## 1. Feature status
 
 | Feature | Status | Python | TypeScript | Evidence |

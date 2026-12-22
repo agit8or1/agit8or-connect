@@ -7,6 +7,9 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- Offline app kits, negotiated route selection and transactional revision tracking in Python,
+  TypeScript and PHP. Reference Quick Connect now retains profile negotiation on both sides.
+
 - Catalog 0.3.0 adds five planned pair profiles alongside opnmgr-clientst0r/1, signed fixture
   exchange across three SDKs and four-peer conformance checks for all twelve directions.
 - TypeScript adapter for the native rem0te backup v1 dry run and optional push from St0r snapshots.

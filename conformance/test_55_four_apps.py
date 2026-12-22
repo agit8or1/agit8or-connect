@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from _support import ROOT
+from agit8or_connect.sync import routes, prepare
 from agit8or_connect.catalog import load_catalog
 from agit8or_connect.reference_peer import Network, ReferencePeer
 from agit8or_connect.scopes import Catalog, Scope, WRITE
@@ -28,12 +29,18 @@ def make_peer(app, network, catalog):
             extensions[ext['name']] = [ext['version']]
             accepted.update(e['type'] for e in profile['events'] if e['receiver'] == app)
     scopes = Catalog([Scope(PUBLISH, 'Accept status events', WRITE, events=tuple(sorted(accepted)))])
-    return ReferencePeer(f'https://{app}.example.test', network, app_type=app, catalog=scopes,
+    ip = '203.0.113.' + str(APPS.index(app) + 10)
+    return ReferencePeer(f'https://{app}.example.test', network, quick_connect=True, source_address=ip,
+                         egress=[ip + "/32"], app_type=app, catalog=scopes,
                          tenants={app + '-1': 'Example'}, extensions=extensions, profile_catalog=catalog)
 
 
 class FourAppInterop(unittest.TestCase):
     def test_all_directions(self):
+        self.matrix(False)
+        self.matrix(True)
+
+    def matrix(self, quick):
         net = Network()
         catalog = load_catalog(str(ROOT_DIR))
         peers = {app: make_peer(app, net, catalog) for app in APPS}
@@ -42,7 +49,12 @@ class FourAppInterop(unittest.TestCase):
         for first, second in itertools.combinations(APPS, 2):
             a, b = peers[first], peers[second]
             at, bt = first + '-1', second + '-1'
-            ac = a.start_pairing(b.base, b.create_invitation(), requested_scopes=[PUBLISH],
+            if quick:
+                url = a.qc_start(b.base, requested_scopes=[PUBLISH])
+                back = b.qc_authorize(b.qc_review(url))
+                ac = a.qc_callback(back, proposed_tenants=[{'id': at}])
+            else:
+                ac = a.start_pairing(b.base, b.create_invitation(), requested_scopes=[PUBLISH],
                                  proposed_tenants=[{'id': at}])
             b.approve(ac.request_id, scopes=[PUBLISH], tenant_grants=grant(at, bt), requested_scopes=[PUBLISH])
             self.assertEqual(a.poll(ac.id), 'approved')
@@ -111,7 +123,17 @@ class SignedProfileExchange(unittest.TestCase):
             receiver, connection = str(uuid.uuid4()), str(uuid.uuid4())
             headers = webhooks.sign(key, connection_id=connection, event_id=env['id'], sender=env['sender'],
                                     receiver=receiver, body=body)
-            events.append(dict(profile=pid, body=body.decode(), headers=headers, connectionId=connection,
+            profile = catalog.profiles[pid]
+            event = next(x for x in profile['events'] if x['type'] == env['type'])
+            ext = profile['extension']
+            versions = {ext['name']: ext['version']}
+            local, peer = event['receiver'], event['sender']
+            binding = dict(owner_id='demo', connection_id=connection, peer_installation=env['sender'],
+                           local_tenant='one', remote_tenant=env['tenant'], active=True,
+                           local_app=local, peer_app=peer, negotiated=versions, scopes=[PUBLISH],
+                           inbound_events=[env['type']])
+            events.append(dict(binding=binding, expected=prepare(catalog, binding, env),
+                               routes=routes(catalog, local, peer, versions), profile=pid, body=body.decode(), headers=headers, connectionId=connection,
                                sender=env['sender'], receiver=receiver))
         self.assertEqual({e['profile'] for e in events}, set(catalog.profiles))
         packet = dict(jwk=keys.public_jwk(key), events=events)
