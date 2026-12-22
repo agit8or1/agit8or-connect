@@ -99,7 +99,7 @@ export class ElevatedGrantPolicy {
   authorizedScopes(connectionId: string, fingerprint: string, scopes: string[]): string[] {
     const s = [...new Set(scopes)].sort();
     if (this.isAuthorized(connectionId, fingerprint, s)) return s;
-    return s.filter((n) => { const sc = this.catalog.get(n); return sc && !ELEVATED.has(sc.risk); });
+    return s.filter((n) => { const sc = this.catalog.get(n); return sc && sc.available !== false && !ELEVATED.has(sc.risk); });
   }
   revoke(connectionId: string) { this.store.invalidate(connectionId, '', 'revoked'); }
 }
