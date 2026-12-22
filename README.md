@@ -27,6 +27,8 @@ Revision 1.1 is additive: nothing in v1 changes, and a 1.0 peer keeps working wi
 [Generate an app-specific kit and integrate two-way sync](docs/HOST_SYNC.md).
 ClientSt0r is the hub. Connect rem0te, OPNMGR and St0r to it independently. Each kit starts disabled.
 [Import selected customers in either direction](docs/CUSTOMER_DIRECTORY.md) before mapping operational access.
+The planned [shared msp-* contracts](docs/profiles/MSP_SHARED_CONTRACTS.md) add approved company details,
+sites, contacts, asset mapping, ticket links and rem0te endpoint inventory.
 
 [Pair coverage and host integration](docs/profiles/MSP_INTEROP.md) covers ClientSt0r, rem0te,
 OPNMGR and St0r. All six pairs have reference contracts. Application deployment and live verification
@@ -63,7 +65,7 @@ cd python && python -m unittest discover && python -m agit8or_connect.tools.gene
 cd typescript && npm test && cd ..
 
 # PHP SDK
-for t in vectors vectors_qc catalog sdk; do php php/tests/${t}_test.php; done
+for t in vectors vectors_qc catalog sdk msp; do php php/tests/${t}_test.php; done
 
 # Vector identity (also part of the conformance suite)
 cd test-vectors && sha256sum -c ../conformance/VECTORS.sha256 && cd ..

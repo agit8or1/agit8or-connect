@@ -102,6 +102,7 @@ jobs:
           php php/tests/vectors_qc_test.php
           php php/tests/catalog_test.php
           php php/tests/sdk_test.php
+          php php/tests/msp_test.php
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

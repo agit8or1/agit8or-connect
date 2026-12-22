@@ -10,9 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'python'))
 from agit8or_connect.catalog import verify_release
 from agit8or_connect.sync import routes
+from agit8or_connect.msp import RESOURCES
 
 PIN = '657450b953ae990c9bc7062ba4e84ed03c66ec4adbd1de0f3d3bdc83a5a5a9f4'
 HUB = 'clientst0r'
+MSP_RESOURCES = {kind: (ext, scope) for kind, (ext, scope, *_) in RESOURCES.items()}
 SDK = {'clientst0r': 'python', 'opnmgr': 'php', 'rem0te': 'typescript', 'st0r': 'typescript'}
 
 
@@ -23,7 +25,12 @@ def export(app, out):
                   if HUB in p['applications'] and app in p['applications']}
     versions = {name: values[0] for name, values in extensions.items()}
     extensions['customer-directory'] = [1]
+    for name, _ in MSP_RESOURCES.values():
+        extensions[name] = [1]
+    resources = {kind: dict(enabled=False, fields=[], shared_ids=[], scope=scope)
+                 for kind, (_, scope) in MSP_RESOURCES.items()}
     config = dict(app=app, directory=dict(enabled=False, shared_ids=[], scope='customers:discover'),
+                  msp_resources=resources,
                   hub=HUB, role='hub' if app == HUB else 'spoke',
                   enabled=False, grants=[], connections=[], catalog_sha256=PIN,
                   allowed_peers=peers, candidate_extensions=extensions,
