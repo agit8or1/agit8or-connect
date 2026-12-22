@@ -19,7 +19,7 @@ $run = static function (callable $fn): array {
     try {
         return [null, $fn()];
     } catch (ConnectError $e) {
-        return [$e->code, null];
+        return [$e->errorCode, null];
     }
 };
 $lookup = static function (mixed $links): callable {
