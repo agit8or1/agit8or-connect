@@ -7,6 +7,12 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- SDK 1.3.0 release candidate, protocol revision 1.1. Install checks for Python, JavaScript and PHP,
+  disabled host kits in CI, an interactive staging probe, four-role HTTPS tests, mixed-SDK MariaDB
+  coverage and a sustained four-process PostgreSQL sync test.
+- Reference peers cache verified pairing keys consistently and suspend verification when a required
+  refresh fails. The HTTPS test harness publishes staged keys before rotation validation.
+
 - ClientSt0r hub kits, catalog 0.4.0 with endpoint and backup health for the hub, and optional
   customer-directory/1 for explicitly selected company imports in either direction.
 

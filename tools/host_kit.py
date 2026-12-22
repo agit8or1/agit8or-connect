@@ -37,6 +37,10 @@ def export(app, out):
     paths = [ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
              ROOT / 'docs/QUICK_CONNECT_SPECIFICATION.md', ROOT / 'docs/PRODUCTION_READINESS.md', ROOT / 'integration/sync.sql',
              ROOT / sdk / metadata, ROOT / sdk / 'README.md']
+    if sdk == 'typescript':
+        paths.append(ROOT / sdk / 'build.mjs')
+    if sdk in ('typescript', 'python'):
+        paths.append(ROOT / sdk / 'LICENSE')
     paths.extend((ROOT / sdk / sources).rglob(suffix))
     paths.extend((ROOT / 'catalog').rglob('*.json'))
     out.mkdir(parents=True, exist_ok=False)

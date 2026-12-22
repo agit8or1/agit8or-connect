@@ -91,13 +91,18 @@ See [conformance/README.md](conformance/README.md) for what each part proves.
   protocol revision and the extensions that release implements (1.1.0 and 1.2.0 implement revision 1.1).
 - Each release is listed in [CHANGELOG.md](CHANGELOG.md).
 
+## Release candidates
+
+[Installation, staging pairing and database verification](docs/STAGING_CHECKS.md) covers the CI
+artifacts and the opt-in staging probe. The 1.3.0 release candidate uses protocol revision 1.1.
+
 ## Known limitations
 
 - Not independently security-reviewed. The hardening work on the `hardening/*` branches is described with its
   evidence in [docs/SECURITY_AND_READINESS_AUDIT.md](docs/SECURITY_AND_READINESS_AUDIT.md); "tested" there means the
-  tests in this repository (mocked, local TLS on 127.0.0.1, or the CI PostgreSQL service), not a field deployment.
+  tests in this repository (mocked, local TLS on 127.0.0.1, or CI PostgreSQL and MariaDB services), not a field deployment.
 - No independent second implementation yet: the Python, TypeScript and PHP SDKs are written by the same project.
-- Both SDKs now have an approved-destination `GuardedTransport` (approved host, port and addresses; TLS with a
+- Python and TypeScript have an approved-destination `GuardedTransport` (approved host, port and addresses; TLS with a
   private CA and SPKI pins; one deadline; size caps). It is exercised against local TLS servers only; DNS
   answers for real hosts are not part of the tests.
 - Persistent replay, rate-limit, destination and approval stores exist for SQLite (both SDKs) and PostgreSQL
@@ -109,8 +114,8 @@ See [conformance/README.md](conformance/README.md) for what each part proves.
 - The integration harness (`python/agit8or_connect/tests/test_harness.py`) runs real HTTPS between separate
   processes on 127.0.0.1 with a test-only CA. It is not a deployment on a real network, and the in-memory
   reference peer behind it is test code, not a server.
-- The source-policy engine, lifecycle module, event outbox and audit log store are Python-only; TypeScript has the
-  verification side (proxy resolver, nonces, actor checks, audit export verification).
+- Python and TypeScript include lifecycle, source policy, outbox and audit helpers. Each product must
+  implement its persistent scheduling, operator permissions and monitoring.
 - The signed vector messages carry example application `type` / `display_name` values from the original vector
   generation. They are opaque test strings; changing them would change every signature.
 

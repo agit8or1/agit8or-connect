@@ -8,6 +8,10 @@ Sign / verify / token / webhook functions of the Agit8or Connect protocol
 syntax only, so Node 22.18+ runs it directly (type stripping); a project can also
 compile it with its normal `tsc` build.
 
+Run `npm pack` to produce an installable ESM tarball. The prepack script uses Node's built-in
+TypeScript stripping and rewrites local imports for JavaScript execution. Run `node build.mjs`
+before importing the package root directly in a source checkout. The typed source accompanies the JS.
+
     npm test            # = node --test test/*.test.ts
 
 The tests verify the shared vectors in [`../test-vectors/`](../test-vectors/),

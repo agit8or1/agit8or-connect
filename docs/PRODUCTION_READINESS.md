@@ -9,12 +9,13 @@ Evidence labels used below:
 - **unit**: in-process tests with mocked or in-memory collaborators;
 - **local network**: real TLS / HTTP between processes on 127.0.0.1 with a test-only CA (names resolved by the
   test harness, not by real DNS);
-- **CI service**: the PostgreSQL service container in GitHub Actions;
+- **CI service**: the PostgreSQL and MariaDB service containers in GitHub Actions;
 - **none**: not tested.
 
 [Direct profile sync](HOST_SYNC.md) has reference coverage for both pairing flows, signed examples,
-SQLite receipts and PostgreSQL contention. Live four-product deployments, MySQL/MariaDB adapter
-validation and independent review remain open.
+SQLite receipts, MariaDB 10.11 and PostgreSQL contention. The [staging checks](STAGING_CHECKS.md)
+cover candidate installation and an opt-in pairing probe. Live product deployments, separate-host
+capacity testing and independent review remain open.
 
 ## 1. Feature status
 
@@ -42,6 +43,12 @@ validation and independent review remain open.
 | Live interop between two independent products | not done | — | — | none |
 
 ## 2. What the tests prove
+
+- A four-role, eight-process HTTPS reference topology verifies the three hub connections, explicit
+  customer sharing, denied tenants, duplicate events, reciprocal status and restart recovery.
+- The staging pairing probe runs against the local TLS harness, including installation-ID mismatch.
+- Cross-SDK InnoDB rollback, duplicate handling and ordering, plus a four-process PostgreSQL sync load.
+- An isolated consumer imports the Python wheel and installed npm tarball. PHP loads the extracted archive.
 
 - Byte-level agreement of both SDKs on every vector (16 files, pinned by SHA-256).
 - Fail-closed behaviour of every store and the transport when a dependency is missing or tampered with.
@@ -80,15 +87,14 @@ implementation.
 | Tenant isolation | B+ | Per-connection grants enforced on every resource and event; tested in unit and reference-peer tests |
 | Operational reliability | B | Durable stores, outbox, reconnect policy; scheduler and monitoring are host responsibilities |
 | Test coverage | B+ | Unit, vectors, property, multi-process, local HTTPS harness, PostgreSQL in CI; no real-network tests |
-| Developer integration experience | B | Guides, checklist, UI contract, reference peer; no packaged server or published packages yet |
+| Developer integration experience | B | Guides, checklist, UI contract, reference peer; installable CI candidates, no public registry publication |
 | Production readiness | C+ | Suitable for a controlled rollout by a host that follows the deployment guide; not reviewed independently |
 
 ## 5. Roadmap (planned, not implemented)
 
-1. Independent security review of the protocol and both SDKs.
-2. A conformance mode that drives a running installation through pairing with the reference peer over the network
-   (opt-in, against a staging host).
+1. Independent security review of the protocol and all three SDKs.
+2. Run the opt-in staging probe against independently deployed products and retain live evidence.
 3. Interoperability tests with a second implementation by another team.
 4. Published packages (PyPI, npm) from the draft release workflow, with provenance attestations.
-5. Event forwarding across more than two applications (PROTOCOL §17), as a negotiated extension.
+5. Optional multi-hop forwarding is outside the current hub deployment. Keep it disabled.
 6. Sustained multi-host PostgreSQL load tests with latency and throughput measurements.

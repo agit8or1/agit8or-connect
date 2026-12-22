@@ -52,8 +52,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          python -m build python --outdir dist
-          (cd typescript && npm pack --pack-destination ../dist)
+          bash tools/check_packages.sh dist
           cyclonedx-py requirements requirements/ci.txt --of JSON -o dist/sbom-python.cdx.json
           (cd dist && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
