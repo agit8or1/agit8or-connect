@@ -124,3 +124,9 @@ artifacts and the opt-in staging probe. The 1.3.0 release candidate uses protoco
 - Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Vulnerabilities: report privately through GitHub security advisories, see [SECURITY.md](SECURITY.md).
 - License: [MIT](LICENSE) — specification, vectors, schemas and SDKs alike.
+
+## Security assurance
+
+[![Security checks](https://github.com/agit8or1/agit8or-connect/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/agit8or1/agit8or-connect/actions/workflows/security.yml) [![Source security evidence](https://github.com/agit8or1/agit8or-connect/actions/workflows/msz-source-evidence.yml/badge.svg?branch=main)](https://github.com/agit8or1/agit8or-connect/actions/workflows/msz-source-evidence.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agit8or1/agit8or-connect/badge)](https://scorecard.dev/viewer/?uri=github.com/agit8or1/agit8or-connect)
+
+See the [secure development standard](SECURITY-ASSURANCE.md), [vulnerability disclosure policy](SECURITY.md), and [CI evidence](https://github.com/agit8or1/agit8or-connect/actions). Workflow badges report actual runs, not a guarantee of security or certification. Source SBOMs and attestations apply to their identified source snapshot, not separate release binaries.
