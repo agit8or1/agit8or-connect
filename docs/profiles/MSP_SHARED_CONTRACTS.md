@@ -14,7 +14,8 @@ sees no difference on the wire. All six are **planned** in catalog 0.5.0 until h
 | msp-ticket-sync/1 | profile, events `msp.ticket.sync`, `msp.ticket.correlate` | `events:publish` | msp.ticket.sync-1, msp.ticket.correlation-1 | hub to spoke, spoke to hub |
 | msp-endpoint-inventory/1 | profile, event `msp.endpoint.inventory` | `events:publish` | msp.endpoint.inventory-1 | rem0te to hub |
 
-The schemas are in [catalog/schemas/profiles/msp](../../catalog/schemas/profiles/msp/), the signed examples (valid and
+The three resources and customer-directory/1 are described in [openapi/openapi.yaml](../../openapi/openapi.yaml)
+(tag `extensions`, `x-status: planned`; records name their catalog schema in `x-catalog-schema`). The schemas are in [catalog/schemas/profiles/msp](../../catalog/schemas/profiles/msp/), the signed examples (valid and
 invalid) in [catalog/examples](../../catalog/examples/), and the helper vectors in
 [test-vectors/msp-contracts.json](../../test-vectors/msp-contracts.json).
 

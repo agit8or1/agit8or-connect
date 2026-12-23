@@ -7,6 +7,17 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- openapi/openapi.yaml describes the planned resource extensions: `GET /connect/v1/customer-directory`
+  (customer-directory/1) and `GET /connect/v1/companies`, `/sites` and `/contacts` (msp-company/1, msp-site/1,
+  msp-contact/1), each with its DPoP scopes, `Cache-Control: no-store`, `x-extension` and `x-status: planned`.
+  The new list schemas (CustomerDirectory, MspCompanyList, MspSiteList, MspContactList, MspFields) name the
+  catalog record schemas in `x-catalog-schema` instead of copying them; a `$ref` would not resolve in generic
+  OpenAPI tooling, because the catalog schemas use the catalog's own name references. The conformance validator
+  resolves `$ref` relative to the referencing file and checks `uniqueItems`; the export vectors are validated
+  against the list schemas and each record against its catalog schema, and the extension operations are checked
+  against the catalog's scope status. msp-asset/1, msp-ticket-sync/1 and
+  msp-endpoint-inventory/1 are events and add no path. No wire change, and no existing schema changes.
+
 - Catalog 0.5.0 adds the shared, planned msp-* contracts: msp-company/1, msp-site/1 and msp-contact/1
   resources for companies in a customer-directory/1 selection, and msp-asset/1, msp-ticket-sync/1 and
   msp-endpoint-inventory/1 profiles (docs/profiles/MSP_SHARED_CONTRACTS.md). Every member beyond identity
