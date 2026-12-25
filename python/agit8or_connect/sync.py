@@ -49,7 +49,7 @@ def prepare(catalog, binding, envelope):
     if (errors or not isinstance(e.get('id'), str) or not e['id']
             or type(e.get('version', 1)) is not int or e.get('version', 1) != 1):
         raise ConnectError('invalid_request', 'invalid profile event')
-    obj = (data.get('incident_id') or data.get('device_id') or data.get('asset_id')
+    obj = (data.get('source_id') or data.get('incident_id') or data.get('device_id') or data.get('asset_id')
            or data.get('firewall', {}).get('id'))
     rev = data.get('revision')
     if not obj or type(rev) is not int or not 1 <= rev <= 9007199254740991:

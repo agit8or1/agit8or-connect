@@ -84,6 +84,52 @@ class VectorsMatchSchemas(unittest.TestCase):
             if qc:
                 self.check('QcDiscoveryAdditions', doc, 'discovery 1.1 additions')
 
+    def test_extension_resources(self):
+        # customer-directory/1 as the reference SDK serves it, and every successful msp-* export vector.
+        # The list schemas reference the catalog record schemas instead of copying them.
+        from agit8or_connect.directory import directory
+        body = directory({'customer-directory': 1}, ['customers:discover'],
+                         [{'id': 'account-7', 'label': 'Example Company'}])
+        self.check('CustomerDirectory', body, 'customer directory')
+        self.check('CustomerDirectory', {'customers': []}, 'empty customer directory')
+        names = {'company': 'MspCompanyList', 'site': 'MspSiteList', 'contact': 'MspContactList'}
+        exports = [e for e in vector('msp-contracts.json')['export'] if e['error'] is None]
+        self.assertEqual({e['kind'] for e in exports}, set(names))
+        for e in exports:
+            self.check(names[e['kind']], e['expect'], 'msp export ' + e['kind'])
+            self.assertEqual(self.record_errors(names[e['kind']], e['expect']), [], 'msp records ' + e['kind'])
+
+    @staticmethod
+    def record_errors(name, body):
+        # Each record against the catalog schema the list names (x-catalog-schema, relative to schemas/).
+        schema = load_schema(name)
+        (member,) = [k for k in schema['required'] if k not in ('schema', 'fields')]
+        target = schema['properties'][member]['items']['x-catalog-schema']
+        errs = []
+        for i, row in enumerate(body.get(member, [])):
+            errs += schema_errors({'$ref': target}, row, f'$.{member}[{i}]')
+        return errs
+
+    def test_extension_resources_refuse_bad_shapes(self):
+        ok = {'schema': 'msp.company/1', 'fields': ['code'], 'companies': [{'id': 'account-7', 'revision': 1}]}
+        schema = load_schema('MspCompanyList')
+        self.assertEqual(schema_errors(schema, ok), [])
+        for bad in (dict(ok, schema='msp.site/1'),
+                    dict(ok, fields=['code', 'code']),
+                    dict(ok, companies=[{'id': 'account-7', 'revision': 1}] * 501),
+                    dict(ok, companies=['account-7']),
+                    {k: v for k, v in ok.items() if k != 'fields'}):
+            self.assertTrue(schema_errors(schema, bad), bad)
+        for bad in (dict(ok, companies=[{'id': 'account-7', 'revision': 1, 'password': 'x'}]),
+                    dict(ok, companies=[{'id': 'account-7', 'revision': 1, 'address': {'city': 'Example City'}}]),
+                    dict(ok, companies=[{'id': 'account-7'}])):
+            self.assertTrue(self.record_errors('MspCompanyList', bad), bad)
+        self.assertEqual(self.record_errors('MspCompanyList', ok), [])
+        directory = load_schema('CustomerDirectory')
+        for bad in ({'customers': [{'id': 'account-7'}]}, {'customers': [{'id': '', 'label': 'x'}]},
+                    {'customers': [{'id': 'a', 'label': 'x' * 201}]}):
+            self.assertTrue(schema_errors(directory, bad), bad)
+
     def test_schema_validator_refuses_bad_shapes(self):
         d = vector('qc-diagnostics.json')
         bad = dict(d['response'], protocol='agit8or-connect/1')

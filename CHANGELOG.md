@@ -7,6 +7,29 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- openapi/openapi.yaml describes the planned resource extensions: `GET /connect/v1/customer-directory`
+  (customer-directory/1) and `GET /connect/v1/companies`, `/sites` and `/contacts` (msp-company/1, msp-site/1,
+  msp-contact/1), each with its DPoP scopes, `Cache-Control: no-store`, `x-extension` and `x-status: planned`.
+  The new list schemas (CustomerDirectory, MspCompanyList, MspSiteList, MspContactList, MspFields) name the
+  catalog record schemas in `x-catalog-schema` instead of copying them; a `$ref` would not resolve in generic
+  OpenAPI tooling, because the catalog schemas use the catalog's own name references. The conformance validator
+  resolves `$ref` relative to the referencing file and checks `uniqueItems`; the export vectors are validated
+  against the list schemas and each record against its catalog schema, and the extension operations are checked
+  against the catalog's scope status. msp-asset/1, msp-ticket-sync/1 and
+  msp-endpoint-inventory/1 are events and add no path. No wire change, and no existing schema changes.
+
+- Add optional, bounded OPNManager firewall summary members to the unpublished catalog 0.5.0 candidate
+  (#37). Existing event shape, scopes and grants are unchanged; senders require a compatible reviewed catalog
+  and explicit field selection. Unknown telemetry is never treated as healthy.
+
+- Catalog 0.5.0 adds the shared, planned msp-* contracts: msp-company/1, msp-site/1 and msp-contact/1
+  resources for companies in a customer-directory/1 selection, and msp-asset/1, msp-ticket-sync/1 and
+  msp-endpoint-inventory/1 profiles (docs/profiles/MSP_SHARED_CONTRACTS.md). Every member beyond identity
+  is approved per connection on both sides, and none carries credentials, notes or financial data. Python,
+  TypeScript and PHP `msp` helpers export, preview and apply records against the new
+  test-vectors/msp-contracts.json. Existing vectors are unchanged. Profile sync uses `source_id` as the
+  subject when present; no earlier schema has that member.
+
 - SDK 1.3.0 release candidate, protocol revision 1.1. Install checks for Python, JavaScript and PHP,
   disabled host kits in CI, an interactive staging probe, four-role HTTPS tests, mixed-SDK MariaDB
   coverage and a sustained four-process PostgreSQL sync test.
