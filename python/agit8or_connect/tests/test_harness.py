@@ -52,7 +52,9 @@ class _Conn(http.client.HTTPSConnection):
 
 
 @unittest.skipIf(os.environ.get('AGIT8OR_CONNECT_SKIP_HARNESS') or sys.platform == 'win32', 'harness skipped')
-class HttpsHarness(unittest.TestCase):
+class HttpsFixture(unittest.TestCase):
+    roles = ()
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(prefix='a8c-harness-')
@@ -61,6 +63,8 @@ class HttpsHarness(unittest.TestCase):
         cls.peers = {}
         cls.resolver_file = os.path.join(cls.dir, 'resolver.json')
         names = {'a': ('peer-a.example.test', '203.0.113.10'), 'b': ('peer-b.example.test', '203.0.113.20')}
+        if cls.roles:
+            names = {role: (role + '.example.test', f'203.0.113.{i}') for i, role in enumerate(cls.roles, 10)}
         dial = {}
         for label, (name, ip) in names.items():
             port = free_port()
@@ -87,21 +91,24 @@ class HttpsHarness(unittest.TestCase):
                    'state_dir': d, 'master_key_file': mk, 'nonce_secret_hex': os.urandom(32).hex(),
                    'control_token': os.urandom(16).hex(), 'resolver_file': cls.resolver_file, 'dial_ports': dial,
                    'extensions': True}
+            if cls.roles:
+                cfg.update(role=label, catalog=os.path.join(os.path.dirname(PY_ROOT), 'catalog'))
             p['cfg'] = cfg
             p['cfg_file'] = os.path.join(d, 'config.json')
             with open(p['cfg_file'], 'w') as f:
                 json.dump(cfg, f)
             db = SqliteBackend(cfg['database'])
             db.migrate()
-            other = cls.peers['b' if label == 'a' else 'a'] if len(cls.peers) == 2 else None
             p['db'] = db
-        for label, p in cls.peers.items():           # each side approves the other's destination
-            other = cls.peers['b' if label == 'a' else 'a']
-            origin = f'https://{other["name"]}:{other["port"]}'
-            SqlDestinationStore(p['db']).put(new_destination(origin, other['name'], other['port'],
-                                                             [f'{other["ip"]}/32'], ca_pem=cls.pki.ca_pem,
-                                                             approved_by=['harness-admin-1', 'harness-admin-2']))
-        cls.procs = {'a': [], 'b': []}
+        for label, p in cls.peers.items():
+            for dest, other in cls.peers.items():
+                if label == dest or (cls.roles and 'clientst0r' not in (label, dest)):
+                    continue
+                origin = other['base']
+                SqlDestinationStore(p['db']).put(new_destination(
+                    origin, other['name'], other['port'], [f'{other["ip"]}/32'], ca_pem=cls.pki.ca_pem,
+                    approved_by=['harness-admin-1', 'harness-admin-2']))
+        cls.procs = {k: [] for k in cls.peers}
         for label in cls.peers:
             cls.start(label)
 
@@ -166,6 +173,8 @@ class HttpsHarness(unittest.TestCase):
         self.assertTrue(out['ok'], out)
         return out['result']
 
+
+class HttpsHarness(HttpsFixture):
     def test_harness_end_to_end(self):
         a, b = self.peers['a'], self.peers['b']
         # --- pairing over HTTPS, through GuardedTransport in both directions --------------------------
@@ -244,6 +253,9 @@ class HttpsHarness(unittest.TestCase):
         elif os.environ.get('CONFORMANCE_REQUIRE_NODE'):
             self.fail('node is required for the second-implementation step')
 
+        self.assertTrue(self.ok('a', 'rotate', connection_id=cid)['rotated'])
+        self.assertEqual(self.ok('a', 'call', connection_id=cid, url=test_url)['status'], 200)
+
         # --- kill switch on B ---------------------------------------------------------------------------
         self.ok('b', 'kill_switch', engaged=True)
         r = self.op('a', 'call', connection_id=cid, url=test_url)
@@ -259,6 +271,76 @@ class HttpsHarness(unittest.TestCase):
         self.write_resolver({a['name']: [a['ip']], b['name']: [b['ip']]})
         r = self.op('a', 'get_token', connection_id=cid)
         self.assertEqual(r.get('error'), 'security_blocked', 'blocked until an administrator reviews the change')
+
+
+class HubHttps(HttpsFixture):
+    roles = ('clientst0r', 'opnmgr', 'rem0te', 'st0r')
+
+    def test_hub_tls(self):
+        import uuid
+        from pathlib import Path
+        hub = 'clientst0r'
+        scopes = ['customers:discover', 'events:publish']
+        def grants(a, b):
+            return [dict(remote_tenant=a+'-1', local_tenant=b+'-1', scopes=['events:publish'])]
+        for spoke in self.roles[1:]:
+            code = self.ok(spoke, 'create_invitation')['code']
+            started = self.ok(hub, 'start_pairing', base=self.peers[spoke]['base'], code=code, scopes=scopes)
+            ac, rid = started['connection_id'], started['request_id']
+            bc = self.ok(spoke, 'info')['requests'][rid]
+            self.assertEqual(self.ok(spoke, 'sas', connection_id=bc), started['sas'])
+            self.ok(spoke, 'approve', request_id=rid, scopes=scopes, tenant_grants=grants(hub, spoke),
+                    requested_scopes=scopes)
+            self.assertEqual(self.ok(hub, 'poll', connection_id=ac)['status'], 'approved')
+            self.ok(hub, 'accept', connection_id=ac, scopes=scopes, tenant_grants=grants(spoke, hub))
+            for a, b, cid, remote in [(spoke, hub, bc, ac), (hub, spoke, ac, bc)]:
+                url = self.peers[b]['base'] + API + '/customer-directory'
+                self.assertEqual(self.ok(a, 'call', connection_id=cid, url=url)['body'], {'customers': []})
+                self.ok(b, 'share', connection_id=remote, ids=[b+'-1'])
+                self.assertEqual(self.ok(a, 'call', connection_id=cid, url=url)['body'],
+                                 {'customers': [{'id': b+'-1', 'label': 'Shared company'}]})
+            root = Path(PY_ROOT).parent / 'catalog/examples' / (spoke+'-clientst0r-1') / 'valid'
+            paths = list(root.glob('*.json'))
+            self.assertTrue(paths)
+            for path in paths:
+                e = json.loads(path.read_text())['envelope']
+                a, cid = (hub, ac) if e['type'].startswith('clientst0r.') else (spoke, bc)
+                args = dict(connection_id=cid, type=e['type'], event_id=str(uuid.uuid4()), data=e['data'])
+                self.assertEqual(self.ok(a, 'send_event', tenant='private', **args)['status'], 403)
+                for status in ('accepted', 'duplicate'):
+                    self.assertEqual(self.ok(a, 'send_event', tenant=a+'-1', **args)['body']['status'], status)
+            self.assertEqual(len(self.ok(spoke, 'info')['connections']), 1)
+        self.assertEqual(len(self.ok(hub, 'info')['connections']), 3)
+        self.stop(hub)
+        self.start(hub)
+        self.assertEqual(self.ok(spoke, 'call', connection_id=bc,
+                                 url=self.peers[hub]['base']+API+'/customer-directory')['body'],
+                         {'customers': [{'id': hub+'-1', 'label': 'Shared company'}]})
+
+
+class StagingHttps(HttpsFixture):
+    def test_staging_pair(self):
+        from agit8or_connect.harness.peer import HttpsNetwork
+        from agit8or_connect.tools.staging import client, exercise, StagingNetwork
+        from agit8or_connect.errors import ConnectError
+        a, b = self.peers['a'], self.peers['b']
+        transport = HttpsNetwork(a['cfg'], SqlDestinationStore(a['db']))._transport(b['base'])
+        installation = self.ok('b', 'info')['installation_id']
+        def make(expected):
+            peer = client(a['base'], StagingNetwork(transport, b['base'], expected))
+            peer.app['installation_id'] = peer.installation_id = self.ok('a', 'info')['installation_id']
+            return peer
+        code = self.ok('b', 'create_invitation')['code']
+        with self.assertRaises(ConnectError):
+            exercise(make('wrong'), b['base'], code, lambda _: self.fail('identity mismatch'))
+        def confirm(c):
+            value = self.ok('b', 'sas', connection_id=c.remote_connection_id)
+            self.assertEqual(value, c.sas)
+            self.ok('b', 'approve', request_id=c.request_id, scopes=['connection:read'])
+            return value
+        peer = make(installation)
+        exercise(peer, b['base'], code, confirm)
+        self.assertEqual([c.state for c in peer.connections.values()], ['revoked'])
 
 
 if __name__ == '__main__':

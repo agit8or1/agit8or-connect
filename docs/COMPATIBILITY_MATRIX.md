@@ -36,14 +36,14 @@ did not negotiate `actor/1` is refused (`invalid_token`); a DPoP `nonce` claim o
 | v1 messages, tokens, DPoP, pairing, events, JWKS, audit chain | yes | yes | yes |
 | Quick Connect 1.1 messages and checks | yes | yes | yes |
 | Guarded transport, approved destinations, address tables | yes | yes | address classification and approved-destination checks only; no HTTP client |
-| Replay / rate-limit / approval stores (SQL) | SQLite + PostgreSQL | in-memory interfaces (host provides SQL) | replay interface + in-memory only (no rate-limit or approval stores) |
+| Replay / rate-limit / approval stores (SQL) | SQLite + PostgreSQL | SQLite + asynchronous PostgreSQL (action approvals, replay and rate limits) | replay interface + in-memory only (no rate-limit or approval stores) |
 | Key envelope (`a8ck1`) | yes | yes | yes |
 | Trusted proxy resolver | yes | yes | no |
-| Source policy engine, change preview | yes | no (planned) | no (Quick Connect egress checks only) |
-| Lifecycle state machine, reconnect policy | yes | `backoffSeconds` only (planned) | `backoffSeconds` and key rotation states only |
-| Event outbox, audit log store | yes (SQL) | no (planned) | no (audit chain and checkpoint functions only) |
+| Source policy engine, change preview | yes | yes | no (Quick Connect egress checks only) |
+| Lifecycle state machine, reconnect policy | yes | yes | `backoffSeconds` and key rotation states only |
+| Event outbox, audit log store | yes (SQL) | SQLite + asynchronous PostgreSQL | no (audit chain and checkpoint functions only) |
 | `dpop-nonce/1`, `actor/1` | yes | yes | yes |
-| Audit checkpoints | sign + verify | verify | sign + verify |
+| Audit checkpoints | sign + verify | sign + verify | sign + verify |
 | Reference peer (both roles) | yes (test code) | no | no |
 
 ## 4. Data and wire stability
