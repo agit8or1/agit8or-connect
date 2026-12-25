@@ -13,6 +13,7 @@ only in this test harness.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import socket
@@ -33,7 +34,7 @@ from ..reference_peer import REFERENCE_CATALOG, ReferencePeer
 from ..storage import (SqlActionApprovalStore, SqlDestinationStore, SqlGrantApprovalStore, SqliteBackend,
                        SqlRateLimitStore, SqlReplayStore)
 from ..transport import GuardedTransport
-from .state import locked_state
+from .state import load, locked_state, save
 
 _local = threading.local()
 
@@ -81,9 +82,26 @@ def build_peer(cfg: dict):
     net = HttpsNetwork(cfg, destinations)
     replay = SqlReplayStore(db)
     limits = RateLimiter(SqlRateLimitStore(db))
+    scopes = REFERENCE_CATALOG
+    opts = dict(extensions=HARDENING_EXTENSIONS if cfg.get('extensions') else None)
+    if cfg.get('role'):
+        from ..catalog import load_catalog
+        from ..scopes import Catalog, READ, WRITE, Scope
+        role = cfg['role']
+        catalog = load_catalog(cfg['catalog'])
+        profiles = [p for p in catalog.profiles.values()
+                    if role in p['applications'] and 'clientst0r' in p['applications']]
+        accepted = {e['type'] for p in profiles for e in p['events'] if e['receiver'] == role}
+        extensions = {p['extension']['name']: [p['extension']['version']] for p in profiles}
+        extensions['customer-directory'] = [1]
+        opts = dict(app_type=role, profile_catalog=catalog, extensions=extensions,
+                    tenants={role+'-1': 'Shared company', 'private': 'Unselected company'})
+        scopes = Catalog([Scope('connection:read', 'Test connection', READ),
+                          Scope('customers:discover', 'Selected customers', READ),
+                          Scope('events:publish', 'Accept events', WRITE, events=tuple(sorted(accepted)))])
     peer = ReferencePeer(cfg['base_url'], net, display_name=cfg['name'], replay=replay, rate_limiter=limits,
-                         extensions=HARDENING_EXTENSIONS if cfg.get('extensions') else None)
-    peer.elevated = ElevatedGrantPolicy(SqlGrantApprovalStore(db), REFERENCE_CATALOG,
+                         catalog=scopes, **opts)
+    peer.elevated = ElevatedGrantPolicy(SqlGrantApprovalStore(db), scopes,
                                         kill_switch=lambda: peer.kill_switch)
     peer.actions = ActionApprovals(SqlActionApprovalStore(db), kill_switch=lambda: peer.kill_switch)
     peer.nonces = NonceIssuer(bytes.fromhex(cfg['nonce_secret_hex']))
@@ -96,7 +114,7 @@ def _admin(arg):
     return AdminAuth(arg, int(time.time())) if arg else None
 
 
-def control(peer: ReferencePeer, op: str, a: dict):
+def control(peer: ReferencePeer, op: str, a: dict, publish_staged=None):
     """Administrator actions the tests drive. Returns JSON-able results."""
     if op == 'info':
         return {'installation_id': peer.installation_id, 'connections': {
@@ -104,6 +122,11 @@ def control(peer: ReferencePeer, op: str, a: dict):
                   'negotiated': c.negotiated, 'keys': {k: v['state'] for k, v in c.keys.items()},
                   'received_events': [e['id'] for e in c.received_events]}
             for cid, c in peer.connections.items()}, 'requests': peer.requests, 'pid': os.getpid()}
+    if op == 'sas':
+        return peer.connections[a['connection_id']].sas
+    if op == 'share':
+        peer.connections[a['connection_id']].directory_ids = a['ids']
+        return True
     if op == 'create_invitation':
         return {'code': peer.create_invitation()}
     if op == 'start_pairing':
@@ -111,14 +134,14 @@ def control(peer: ReferencePeer, op: str, a: dict):
         return {'connection_id': c.id, 'request_id': c.request_id, 'sas': c.sas}
     if op == 'approve':
         c = peer.approve(a['request_id'], scopes=a['scopes'], tenant_grants=a.get('tenant_grants', []),
-                         admin=_admin(a.get('admin')))
+                         requested_scopes=a.get('requested_scopes', []), admin=_admin(a.get('admin')))
         return {'state': c.state}
     if op == 'second_approve':
         return {'state': peer.second_approve(a['request_id'], admin=_admin(a['admin'])).state}
     if op == 'poll':
         return {'status': peer.poll(a['connection_id'])}
     if op == 'accept':
-        peer.accept(a['connection_id'])
+        peer.accept(a['connection_id'], scopes=a.get('scopes', []), tenant_grants=a.get('tenant_grants', []))
         return {'state': peer.connections[a['connection_id']].state}
     if op == 'get_token':
         t = peer.get_token(a['connection_id'], a.get('scopes', ()), actor=a.get('actor'))
@@ -133,7 +156,7 @@ def control(peer: ReferencePeer, op: str, a: dict):
                             event_id=a.get('event_id'))
         return {'status': r.status, 'body': json.loads(r.body or b'null')}
     if op == 'rotate':
-        return {'rotated': peer.rotate(a['connection_id'], overlap=a.get('overlap', 3600))}
+        return {'rotated': peer.rotate(a['connection_id'], overlap=a.get('overlap', 3600), publish_staged=publish_staged)}
     if op == 'kill_switch':
         peer.set_kill_switch(bool(a['engaged']))
         return {'kill_switch': peer.kill_switch}
@@ -180,13 +203,25 @@ def make_handler(cfg, peer, cipher):
                                             json.dumps(e.as_dict()).encode()))
             path = urlsplit(self.path).path
             _local.source = self.client_address[0]
+            # The sender may be waiting for this callback while holding its write lock.
+            # JWKS reads need only the last atomically published snapshot, including a staged key.
+            if method == 'GET' and path.startswith('/connect/v1/connections/') and path.endswith('/jwks'):
+                snapshot = copy.copy(peer)
+                try:
+                    with open(os.path.join(cfg['state_dir'], 'state.json')) as src:
+                        load(snapshot, json.load(src), cipher)
+                except FileNotFoundError:
+                    return self._reply(Response(404, {}, b''))
+                return self._reply(snapshot.handle('GET', cfg['base_url'] + self.path, {}, b''))
             with locked_state(peer, cfg['state_dir'], cipher):
                 if path == '/_harness/op' and method == 'POST':
                     if self.headers.get('Authorization') != f'Bearer {cfg["control_token"]}':
                         return self._reply(Response(403, {}, b''))
                     req = json.loads(body)
                     try:
-                        out = {'ok': True, 'result': control(peer, req['op'], req.get('args', {}))}
+                        def publish():
+                            save(peer, cfg['state_dir'], cipher)
+                        out = {'ok': True, 'result': control(peer, req['op'], req.get('args', {}), publish)}
                     except ConnectError as e:
                         out = {'ok': False, 'error': e.code, 'message': e.message}
                     return self._reply(Response(200, {'Content-Type': 'application/json'}, json.dumps(out).encode()))

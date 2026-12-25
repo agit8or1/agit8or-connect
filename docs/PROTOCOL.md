@@ -564,3 +564,9 @@ requirement. Reference: `python/agit8or_connect/extensions.py`, `typescript/src/
 
 Advertises that this installation may answer `action_approval_required` (§7.4). Peers that did not negotiate it
 can still receive the error; the extension lets a caller's UI explain it in advance.
+
+
+### Optional customer onboarding
+
+[customer-directory/1](CUSTOMER_DIRECTORY.md) provides a negotiated, read-only list of explicitly
+offered customer names and IDs. It is independent of mapped tenant resource access.

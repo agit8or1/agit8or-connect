@@ -80,12 +80,18 @@ def locked_state(peer: ReferencePeer, directory: str, cipher: PrivateKeyCipher):
                 with open(state_path) as f:
                     load(peer, json.load(f), cipher)
             yield peer
-            tmp = state_path + f'.{os.getpid()}.tmp'
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, 'w') as f:
-                json.dump(dump(peer, cipher), f)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, state_path)
+            save(peer, directory, cipher)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def save(peer, directory, cipher):
+    """Publish a complete encrypted snapshot. Caller holds the exclusive state lock."""
+    state_path = os.path.join(directory, 'state.json')
+    tmp = state_path + f'.{os.getpid()}.tmp'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(dump(peer, cipher), f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, state_path)

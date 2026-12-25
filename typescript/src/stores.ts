@@ -12,6 +12,21 @@ import { type ApprovedDestination, type DestinationPolicy, destinationDigest, de
   loadCheckedDestination, sanitizeEvidence, validateDestination } from './destinations.ts';
 
 export const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS connect_audit (
+    seq BIGINT PRIMARY KEY, record TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL,
+    created_at BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS connect_audit_checkpoint (
+    seq BIGINT PRIMARY KEY, hash TEXT NOT NULL, jws TEXT NOT NULL, created_at BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS connect_event_queue (
+        event_id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, seq BIGINT NOT NULL, event_type TEXT NOT NULL,
+        tenant TEXT NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL, status TEXT NOT NULL,
+        attempts BIGINT NOT NULL, reached_attempts BIGINT NOT NULL, next_attempt_at BIGINT NOT NULL,
+        lease_owner TEXT, lease_until BIGINT, last_error TEXT, delivered_at BIGINT, requeued_from TEXT)`,
+  `CREATE INDEX IF NOT EXISTS connect_event_queue_due ON connect_event_queue (connection_id, status, seq)`,
+  `CREATE TABLE IF NOT EXISTS connect_event_seq (connection_id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS connect_source_policy (
+        id TEXT PRIMARY KEY, version BIGINT NOT NULL, document TEXT NOT NULL, digest TEXT NOT NULL,
+        updated_at BIGINT NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS connect_replay (namespace TEXT NOT NULL, key TEXT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (namespace, key))',
   'CREATE INDEX IF NOT EXISTS connect_replay_expiry ON connect_replay (expires_at)',
   'CREATE TABLE IF NOT EXISTS connect_ratelimit (bucket TEXT NOT NULL, window_start BIGINT NOT NULL, count BIGINT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (bucket, window_start))',
@@ -117,26 +132,81 @@ export const DEFAULT_RATE_RULES: Record<string, RateRule> = {
 
 export const bucketKey = (rule: string, ...parts: string[]) => `${rule}:${createHash('sha256').update(parts.join('\x1f')).digest('hex').slice(0, 32)}`;
 
-/** Shared, sliding-window limits. FAIL CLOSED: a store failure throws rate_limit_unavailable (503). */
-export class RateLimiter {
+export interface AsyncRateLimitStore {
+  hit(bucket: string, start: number, window: number, amount?: number): Promise<number>;
+  get(bucket: string, start: number): Promise<number>;
+}
+
+function unavailable() {
+  return new ConnectError('rate_limit_unavailable', 'rate-limit store or rule unavailable', 503);
+}
+
+class SlidingWindow {
   rules: Record<string, RateRule>;
-  store: RateLimitStore; clock: () => number;
-  constructor(store: RateLimitStore, rules?: Record<string, RateRule>, clock: () => number = () => Date.now() / 1000) { this.store = store; this.clock = clock; this.rules = { ...(rules ?? DEFAULT_RATE_RULES) }; }
-  private estimate(name: string, parts: string[], add: number) {
-    const rule = this.rules[name];
-    if (!rule) throw new ConnectError('rate_limit_unavailable', `no rate-limit rule ${name}`, 503);
-    const now = this.clock(), w = rule.window, start = Math.floor(now) - (Math.floor(now) % w), b = bucketKey(name, ...parts);
-    let cur: number, prev: number;
-    try { cur = add ? this.store.hit(b, start, w, add) : this.store.get(b, start); prev = this.store.get(b, start - w); } catch {
-      throw new ConnectError('rate_limit_unavailable', 'rate-limit store unavailable', 503);
-    }
-    const est = cur + prev * Math.max(0, (w - (now - start)) / w);
-    return { est, rule, retryAfter: Math.max(1, Math.ceil(w - (now - start))) };
+  clock: () => number;
+  constructor(rules = DEFAULT_RATE_RULES, clock = () => Date.now() / 1000) {
+    this.rules = { ...rules };
+    this.clock = clock;
   }
-  private limited(retryAfter: number) { const e = new ConnectError('rate_limited', 'too many requests; try again later', 429) as ConnectError & { retryAfter?: number }; e.retryAfter = retryAfter; return e; }
-  hit(name: string, ...parts: string[]) { const r = this.estimate(name, parts, 1); return { allowed: r.est <= r.rule.limit, count: r.est, retryAfter: r.retryAfter }; }
-  check(name: string, ...parts: string[]) { const r = this.estimate(name, parts, 1); if (r.est > r.rule.limit) throw this.limited(r.retryAfter); return r.est; }
-  ensureBelow(name: string, ...parts: string[]) { const r = this.estimate(name, parts, 0); if (r.est >= r.rule.limit) throw this.limited(r.retryAfter); return r.est; }
+  protected window(name: string, parts: string[]) {
+    const rule = this.rules[name];
+    const now = this.clock();
+    if (!Object.hasOwn(this.rules, name) || !rule || !Number.isSafeInteger(rule.window) || rule.window < 1 ||
+        !Number.isSafeInteger(rule.limit) || rule.limit < 0 || !Number.isFinite(now) || now < 0) throw unavailable();
+    const { window: width, limit } = rule;
+    const start = Math.floor(now / width) * width;
+    const remaining = Math.max(0, width - (now - start));
+    return { key: bucketKey(name, ...parts), start, width, estimate(current: number, previous: number) {
+      if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(previous) || previous < 0)
+        throw unavailable();
+      const count = current + previous * (remaining / width);
+      return { count, limit, retryAfter: Math.max(1, Math.ceil(remaining)) };
+    } };
+  }
+  protected enforce(r: { count: number; limit: number; retryAfter: number }, before: boolean) {
+    if (before ? r.count >= r.limit : r.count > r.limit)
+      throw Object.assign(new ConnectError('rate_limited', 'too many requests; try again later', 429), { retryAfter:r.retryAfter });
+    return r.count;
+  }
+  protected outcome(r: { count: number; limit: number; retryAfter: number }) {
+    return { allowed: r.count <= r.limit, count:r.count, retryAfter:r.retryAfter };
+  }
+}
+
+export class RateLimiter extends SlidingWindow {
+  store: RateLimitStore;
+  constructor(store: RateLimitStore, rules?: Record<string, RateRule>, clock?: () => number) {
+    super(rules,clock);
+    this.store = store;
+  }
+  private estimate(name: string, parts: string[], add: boolean) {
+    const { key, start, width, estimate } = this.window(name,parts);
+    try {
+      const current = add ? this.store.hit(key,start,width,1) : this.store.get(key,start);
+      return estimate(current,this.store.get(key,start-width));
+    } catch { throw unavailable(); }
+  }
+  hit(name: string, ...parts: string[]) { return this.outcome(this.estimate(name,parts,true)); }
+  check(name: string, ...parts: string[]) { return this.enforce(this.estimate(name,parts,true),false); }
+  ensureBelow(name: string, ...parts: string[]) { return this.enforce(this.estimate(name,parts,false),true); }
+}
+
+export class AsyncRateLimiter extends SlidingWindow {
+  store: AsyncRateLimitStore;
+  constructor(store: AsyncRateLimitStore, rules?: Record<string, RateRule>, clock?: () => number) {
+    super(rules,clock);
+    this.store = store;
+  }
+  private async estimate(name: string, parts: string[], add: boolean) {
+    const { key, start, width, estimate } = this.window(name,parts);
+    try {
+      const current = add ? await this.store.hit(key,start,width,1) : await this.store.get(key,start);
+      return estimate(current,await this.store.get(key,start-width));
+    } catch { throw unavailable(); }
+  }
+  async hit(name: string, ...parts: string[]) { return this.outcome(await this.estimate(name,parts,true)); }
+  async check(name: string, ...parts: string[]) { return this.enforce(await this.estimate(name,parts,true),false); }
+  async ensureBelow(name: string, ...parts: string[]) { return this.enforce(await this.estimate(name,parts,false),true); }
 }
 
 // --- approved destinations --------------------------------------------------------------------------
