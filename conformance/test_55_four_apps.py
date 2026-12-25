@@ -70,52 +70,69 @@ class FourAppInterop(unittest.TestCase):
             bc = b.connections[b.requests[ac.request_id]]
             self.assertEqual(ac.sas, bc.sas)
             a.accept(ac.id, scopes=[PUBLISH], tenant_grants=grant(bt, at))
-            connections.append((a, ac, b, bc))
             self.assertEqual(ac.negotiated, bc.negotiated)
-            self.assertEqual(len(ac.negotiated), 1)
-            name, version = next(iter(ac.negotiated.items()))
-            pid = f'{name}/{version}'
-            profile = catalog.profiles[pid]
-            self.assertEqual(set(profile['applications']), {first, second})
-            events = {e['type']: e for e in profile['events']}
-            examples = ROOT_DIR / 'examples' / f'{name}-{version}' / 'valid'
-            for path in sorted(examples.glob('*.json')):
-                env = json.loads(path.read_text())['envelope']
-                event = events[env['type']]
-                sender, receiver = event['sender'], event['receiver']
-                src, sc, dst, dc = (a, ac, b, bc) if sender == first else (b, bc, a, ac)
-                with self.subTest(pair=pid, sender=sender, event=event['type']):
-                    self.assertEqual(dst.app['type'], receiver)
-                    self.assertIn(env['type'], dst.document()['events'])
-                    self.assertEqual(catalog.validate_event_data(pid, env['type'], env['data']), [])
-                    eid = str(uuid.uuid4())
-                    tenant = sender + '-1'
-                    def send(tenant_id, data):
-                        return src.send_event(sc.id, env['type'], tenant_id, data, event_id=eid)
-                    before = len(dc.received_events)
-                    self.assertEqual(send(receiver + '-1', env['data']).status, 403)
-                    self.assertEqual(send(tenant, {}).status, 400)
-                    self.assertEqual(len(dc.received_events), before)
-                    result = send(tenant, dict(env['data'], ignored_future_field='drop'))
-                    self.assertEqual(result.status, 200, result.body)
-                    self.assertEqual(dc.received_events[-1]['data'], env['data'])
-                    self.assertEqual(json.loads(send(tenant, env['data']).body)['status'], 'duplicate')
-                    self.assertEqual(len(dc.received_events), before + 1)
-                    self.assertEqual(dst.grants.resolve(dc.id, tenant).local_tenant, receiver + '-1')
-                    delivered.add((sender, receiver))
+            # Both installations take part in every negotiated profile: the pair profile, plus the shared msp-*
+            # profiles when both apps are participants (those may define no direction between two spokes).
+            shared = {p['extension']['name']: p['extension']['version'] for p in catalog.profiles.values()
+                      if {first, second} <= set(p['applications'])
+                      and (not hub_only or 'clientst0r' in p['applications'])}
+            self.assertEqual(ac.negotiated, shared)
+            pair = [pid for pid in catalog.profiles if pid in (f'{first}-{second}/1', f'{second}-{first}/1')]
+            self.assertEqual(len(pair), 1)
+            for name, version in sorted(ac.negotiated.items()):
+                pid = f'{name}/{version}'
+                self.exchange(catalog, pid, first, second, (a, ac, b, bc), delivered)
+            connections.append((a, ac, b, bc))
             # A valid signature and tenant grant alone cannot activate an unnegotiated profile.
             bc.negotiated.clear()
-            inbound = next(e for e in events.values() if e['sender'] == first)
+            inbound = next(e for e in catalog.profiles[pair[0]]['events'] if e['sender'] == first)
             self.assertEqual(a.send_event(ac.id, inbound['type'], at, {}).status, 403)
         self.assertEqual(delivered, set(pairs) | {(b, a) for a, b in pairs})
         for app, peer in peers.items():
             self.assertEqual(len(peer.connections), 1 if hub_only and app != 'clientst0r' else 3)
         if hub_only:
             received = {e['type'] for c in peers['clientst0r'].connections.values() for e in c.received_events}
-            self.assertTrue({'opnmgr.firewall.health', 'st0r.backup.health', 'rem0te.device.health'} <= received)
+            self.assertTrue({'opnmgr.firewall.health', 'st0r.backup.health', 'rem0te.device.health',
+                             'msp.endpoint.inventory', 'msp.ticket.correlate'} <= received)
+            for spoke in APPS[1:]:
+                got = {e['type'] for c in peers[spoke].connections.values() for e in c.received_events}
+                self.assertTrue({'msp.asset.mapped', 'msp.ticket.sync'} <= got, spoke)
         for a, ac, b, bc in connections:
             b.revoke(bc.id)
             self.assertEqual(a.send_event(ac.id, 'alert.raised', a.app['type'] + '-1', {}).status, 401)
+
+    def exchange(self, catalog, pid, first, second, pair, delivered):
+        a, ac, b, bc = pair
+        profile = catalog.profiles[pid]
+        name, version = pid.split('/')
+        examples = ROOT_DIR / 'examples' / f'{name}-{version}' / 'valid'
+        for path in sorted(examples.glob('*.json')):
+            env = json.loads(path.read_text())['envelope']
+            event = next((e for e in profile['events'] if e['type'] == env['type']
+                          and {e['sender'], e['receiver']} == {first, second}), None)
+            if event is None:
+                continue
+            sender, receiver = event['sender'], event['receiver']
+            src, sc, dst, dc = (a, ac, b, bc) if sender == first else (b, bc, a, ac)
+            with self.subTest(pair=pid, sender=sender, event=event['type']):
+                self.assertEqual(dst.app['type'], receiver)
+                self.assertIn(env['type'], dst.document()['events'])
+                self.assertEqual(catalog.validate_event_data(pid, env['type'], env['data']), [])
+                eid = str(uuid.uuid4())
+                tenant = sender + '-1'
+                def send(tenant_id, data):
+                    return src.send_event(sc.id, env['type'], tenant_id, data, event_id=eid)
+                before = len(dc.received_events)
+                self.assertEqual(send(receiver + '-1', env['data']).status, 403)
+                self.assertEqual(send(tenant, {}).status, 400)
+                self.assertEqual(len(dc.received_events), before)
+                result = send(tenant, dict(env['data'], ignored_future_field='drop'))
+                self.assertEqual(result.status, 200, result.body)
+                self.assertEqual(dc.received_events[-1]['data'], env['data'])
+                self.assertEqual(json.loads(send(tenant, env['data']).body)['status'], 'duplicate')
+                self.assertEqual(len(dc.received_events), before + 1)
+                self.assertEqual(dst.grants.resolve(dc.id, tenant).local_tenant, receiver + '-1')
+                delivered.add((sender, receiver))
 
 
 class SignedProfileExchange(unittest.TestCase):

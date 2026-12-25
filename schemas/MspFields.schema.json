@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/agit8or1/agit8or-connect/schemas/MspFields.schema.json",
+  "x-source": "openapi/openapi.yaml#/components/schemas/MspFields",
+  "description": "Optional members of the record schema the exporting administrator approved for this connection, sorted. Required members are always present and are not listed.",
+  "type": "array",
+  "uniqueItems": true,
+  "items": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 64
+  }
+}

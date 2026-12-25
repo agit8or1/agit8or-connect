@@ -570,3 +570,8 @@ can still receive the error; the extension lets a caller's UI explain it in adva
 
 [customer-directory/1](CUSTOMER_DIRECTORY.md) provides a negotiated, read-only list of explicitly
 offered customer names and IDs. It is independent of mapped tenant resource access.
+
+[msp-company/1, msp-site/1 and msp-contact/1](profiles/MSP_SHARED_CONTRACTS.md) add approved details,
+sites and individually selected business contacts for companies in that selection. Each is a separate
+negotiated extension with its own read scope (`companies:read`, `sites:read`, `contacts:read`) and
+grants nothing else.
