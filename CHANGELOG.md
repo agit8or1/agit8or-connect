@@ -18,6 +18,10 @@ Protocol versions and SDK versions are explained in the README's versioning poli
   against the catalog's scope status. msp-asset/1, msp-ticket-sync/1 and
   msp-endpoint-inventory/1 are events and add no path. No wire change, and no existing schema changes.
 
+- Add optional, bounded OPNManager firewall summary members to the unpublished catalog 0.5.0 candidate
+  (#37). Existing event shape, scopes and grants are unchanged; senders require a compatible reviewed catalog
+  and explicit field selection. Unknown telemetry is never treated as healthy.
+
 - Catalog 0.5.0 adds the shared, planned msp-* contracts: msp-company/1, msp-site/1 and msp-contact/1
   resources for companies in a customer-directory/1 selection, and msp-asset/1, msp-ticket-sync/1 and
   msp-endpoint-inventory/1 profiles (docs/profiles/MSP_SHARED_CONTRACTS.md). Every member beyond identity

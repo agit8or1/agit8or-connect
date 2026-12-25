@@ -135,6 +135,22 @@
       "sha256": "1c44adbd23016ca0a4a4312d61c5e449644872f3ebcc3edf3bf856f948ba0900"
     },
     {
+      "path": "examples/opnmgr-clientst0r-1/invalid/09-health-invalid-interface-role.json",
+      "sha256": "c06091526864424e674285d3dd19cc16aa936585033ed49d7e9dcd5908b9e143"
+    },
+    {
+      "path": "examples/opnmgr-clientst0r-1/invalid/10-health-too-many-interfaces.json",
+      "sha256": "7a17aaff96b410e5082b4167d6692a7b2c35a92d280bcfbbfb59213cd82530b3"
+    },
+    {
+      "path": "examples/opnmgr-clientst0r-1/invalid/11-inventory-negative-update-count.json",
+      "sha256": "7f41de49ba31c3db719ce64f701217bb4cf5998de07ad9b0837ea252d260dc7b"
+    },
+    {
+      "path": "examples/opnmgr-clientst0r-1/invalid/12-health-invalid-interface-name.json",
+      "sha256": "1472d1e24337caeb21ac37ab175aa390e1a4017c9e5851e2a98334f97e397280"
+    },
+    {
       "path": "examples/opnmgr-clientst0r-1/valid/01-alert-raised-firewall-offline.json",
       "sha256": "e37955fb2fdefa615e2d46aeb1dd4ae4023f30f7a65775961e0d2a25c19bfe00"
     },
@@ -189,6 +205,14 @@
     {
       "path": "examples/opnmgr-clientst0r-1/valid/14-ticket-resolved.json",
       "sha256": "188550188f907bf2cdd13b855dc7e33dacf04333cc15d821700d0f1c891da464"
+    },
+    {
+      "path": "examples/opnmgr-clientst0r-1/valid/15-inventory-optional-summary.json",
+      "sha256": "69c9c1294f740c1084655fd44da2b3bccd8753c9d2b8e755e8b946c0f34ae931"
+    },
+    {
+      "path": "examples/opnmgr-clientst0r-1/valid/16-health-optional-summary.json",
+      "sha256": "b34408758c2a53e2dd466fe9a50154a755db18baddb9a64111ef603d6c849977"
     },
     {
       "path": "examples/opnmgr-rem0te-1/valid/opnmgr.json",
@@ -360,11 +384,11 @@
     },
     {
       "path": "schemas/profiles/opnmgr-clientst0r-1/opnmgr.firewall.health-1.schema.json",
-      "sha256": "ecf1351588382c0278f36b4d10228735626b4521895c23bee184788edcbbcaa3"
+      "sha256": "adcd4f5143a06868995d93b692c3d7d8a56c6c06b37c89da04d8846b816a09f4"
     },
     {
       "path": "schemas/profiles/opnmgr-clientst0r-1/opnmgr.firewall.inventory-1.schema.json",
-      "sha256": "e40fa4656f488101f16e090f8ab06f8f5935d18234fd4c3c92a9cf21bf580c4a"
+      "sha256": "180ad17911980e39d202d19fb739f8619db34a0e56c25fe425e2ce97cedd29b1"
     },
     {
       "path": "schemas/profiles/opnmgr-clientst0r-1/opnmgr.ref-1.schema.json",
