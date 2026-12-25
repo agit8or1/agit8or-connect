@@ -64,7 +64,7 @@ export class PrivateKeyCipher {
   encryptBytes(plain: Buffer, aad: Buffer, _nonce?: Buffer): string {
     const [id, key] = this.provider.current();
     const nonce = _nonce ?? randomBytes(12);
-    const c = createCipheriv('aes-256-gcm', key, nonce);
+    const c = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
     c.setAAD(this.aad(id, aad));
     const ct = Buffer.concat([c.update(plain), c.final(), c.getAuthTag()]);
     return `${PREFIX}.${id}.${nonce.toString('base64url')}.${ct.toString('base64url')}`;
@@ -76,7 +76,7 @@ export class PrivateKeyCipher {
     if (nonce.length !== 12 || ct.length < 17) throw new ConnectError('key_corrupt', 'encrypted key record malformed', 500);
     const key = this.provider.get(parts[1]);
     try {
-      const d = createDecipheriv('aes-256-gcm', key, nonce);
+      const d = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
       d.setAAD(this.aad(parts[1], aad));
       d.setAuthTag(ct.subarray(ct.length - 16));
       return Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);

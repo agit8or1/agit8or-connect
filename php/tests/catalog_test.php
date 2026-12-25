@@ -49,6 +49,30 @@ foreach (glob("{$root}/examples/opnmgr-clientst0r-1/invalid/*.json") as $f) {
     }
 }
 
+T::group('msp-* contract fixtures');
+foreach (['msp-asset/1', 'msp-ticket-sync/1', 'msp-endpoint-inventory/1'] as $pid) {
+    $dir = "{$root}/examples/" . str_replace('/', '-', $pid);
+    foreach (['valid', 'invalid'] as $kind) {
+        $files = glob("{$dir}/{$kind}/*.json");
+        T::ok($files !== [], "{$pid} {$kind} fixtures present");
+        foreach ($files as $f) {
+            $doc = Json::decode((string)file_get_contents($f));
+            $env = $doc['envelope'];
+            $sent = $c->validateEventData($pid, $env['type'], $env['data']);
+            [$clean, $errs] = $c->receiveEventData($pid, $env['type'], $env['data']);
+            if ($kind === 'valid') {
+                T::eq([], $sent, 'sender valid ' . basename($f));
+                T::ok($errs === [] && Json::canonical($clean) === Json::canonical($env['data']), 'receiver unchanged ' . basename($f));
+            } elseif ($doc['receiver_outcome'] === 'refused') {
+                T::ok($sent !== [] && $errs !== [], 'sender and receiver refuse ' . basename($f));
+            } else {
+                T::ok($sent !== [] && $errs === [] && !str_contains(Json::canonical($clean), $doc['dropped']),
+                    'receiver drops unknown members ' . basename($f));
+            }
+        }
+    }
+}
+
 T::group('release verification');
 $tmp = sys_get_temp_dir() . '/a8c-cat-' . getmypid();
 exec('rm -rf ' . escapeshellarg($tmp) . ' && cp -r ' . escapeshellarg($root) . ' ' . escapeshellarg($tmp));
@@ -63,15 +87,15 @@ T::eq('catalog_untrusted', T::code(fn() => Catalog::verifyRelease($tmp)), 'a tru
 T::eq('catalog_bad_signature', T::code(fn() => Catalog::verifyRelease($tmp, [Keys::thumbprint(Keys::generate()) => Keys::generate()->publicKey()])), 'untrusted key refused');
 T::eq('catalog_rollback', T::code(fn() => Catalog::verifyRelease($tmp, $ring, minVersion: '99.0.0')), 'rollback guard');
 $old = Catalog::load($tmp);
-$app = Json::decode((string)file_get_contents("{$tmp}/applications/opnmgr.json"));
+$app = Json::decode((string)file_get_contents("{$tmp}/applications/rem0te.json"));
 $app['connect']['status'] = 'preview';
-$app['connect']['scopes'][0]['status'] = 'preview';
-file_put_contents("{$tmp}/applications/opnmgr.json", json_encode($app));
+$app['connect']['scopes'] = [['scope' => 'connection:read', 'risk' => 'read', 'status' => 'preview']];
+file_put_contents("{$tmp}/applications/rem0te.json", json_encode($app));
 T::eq('catalog_files_mismatch', T::code(fn() => Catalog::verifyRelease($tmp, $ring)), 'a file changed after signing is refused');
 $exp = Catalog::capabilityExpansions($old, Catalog::load($tmp));
-T::ok((bool)array_filter($exp, fn($e) => str_contains($e, 'connect.status planned -> preview')), 'capability expansion listed');
+T::ok((bool)array_filter($exp, fn($e) => str_contains($e, 'rem0te: connect.status planned -> preview')), 'capability expansion listed');
 $app['connect']['status'] = 'planned';
-file_put_contents("{$tmp}/applications/opnmgr.json", json_encode($app));
+file_put_contents("{$tmp}/applications/rem0te.json", json_encode($app));
 T::eq('catalog_invalid', T::code(fn() => Catalog::load($tmp)), 'usable scope under planned Connect refused');
 $app = Json::decode((string)file_get_contents("{$root}/applications/st0r.json"));
 $app['granted_scopes'] = ['events:publish'];
