@@ -11,6 +11,15 @@ info:
     Operations and schemas tagged `1.1` belong to protocol revision 1.1 (docs/QUICK_CONNECT_SPECIFICATION.md): the optional,
     negotiated extensions qc-bootstrap/1, qc-source-binding/1 and qc-diagnostics/1. A server serves them only
     when its discovery document advertises the extension; a 1.0 server answers 404. Nothing tagged `1` changes.
+
+    Operations tagged `extensions` belong to optional, negotiated extensions that are **planned** in the catalog
+    (`x-status: planned`): customer-directory/1 (docs/CUSTOMER_DIRECTORY.md) and msp-company/1, msp-site/1 and
+    msp-contact/1 (docs/profiles/MSP_SHARED_CONTRACTS.md). A server serves them only when both installations
+    advertise the extension (`x-extension`) in verified discovery, the negotiated version is retained on the
+    connection and the exporting administrator approved the scope; otherwise it answers 403. Their record schemas
+    are the catalog schemas under catalog/schemas/profiles/msp, named by `x-catalog-schema` rather than copied (they
+    use the catalog's own name references, which a generic resolver does not follow). msp-asset/1,
+    msp-ticket-sync/1 and msp-endpoint-inventory/1 are events on `POST /connect/v1/events` and add no path.
 servers:
   - url: https://{host}
     variables:
@@ -23,6 +32,8 @@ tags:
   - name: events
   - name: '1.1'
     description: Protocol revision 1.1 (Quick Connect extensions, docs/QUICK_CONNECT_SPECIFICATION.md). Optional and negotiated.
+  - name: extensions
+    description: 'Optional, negotiated resource extensions, planned in the catalog: customer-directory/1, msp-company/1, msp-site/1, msp-contact/1. Read-only; nothing here grants tenant access or starts an action.'
 paths:
   /.well-known/agit8or-connect:
     get:
@@ -358,6 +369,108 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Disabled'}
+  /connect/v1/customer-directory:
+    get:
+      tags: [extensions, resources]
+      operationId: customerDirectory
+      summary: Explicitly selected customer IDs and names (customer-directory/1, docs/CUSTOMER_DIRECTORY.md)
+      description: |
+        The intersection of the current operator's authorized companies and the exporting administrator's explicit
+        selection for this connection, read live on every request. At most 500 entries, never truncated silently.
+        Carries no tenant permission, no contacts and no secrets. No redirects.
+      x-extension: customer-directory/1
+      x-status: planned
+      security: [{dpop: ['customers:discover']}]
+      responses:
+        '200':
+          description: The selection for this connection (may be empty)
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerDirectory'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Disabled'}
+  /connect/v1/companies:
+    get:
+      tags: [extensions, resources]
+      operationId: listMspCompanies
+      summary: Approved details of companies in the directory selection (msp-company/1)
+      description: |
+        Company details only for IDs already in this connection's customer-directory/1 selection; a company is never
+        created from this resource. `fields` lists the optional members the exporting administrator approved; a
+        member missing from a record means not shared or unknown, never cleared. Requires msp-company/1 and
+        customer-directory/1 negotiated and both scopes. At most 500 records, never truncated silently. No redirects.
+      x-extension: msp-company/1
+      x-status: planned
+      security: [{dpop: ['companies:read', 'customers:discover']}]
+      responses:
+        '200':
+          description: Approved company details
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MspCompanyList'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Disabled'}
+  /connect/v1/sites:
+    get:
+      tags: [extensions, resources]
+      operationId: listMspSites
+      summary: Individually selected sites of directory companies (msp-site/1)
+      description: |
+        Only the sites the exporting administrator selected, under companies in the directory selection. Requires
+        msp-site/1 and customer-directory/1 negotiated and both scopes. At most 500 records, never truncated
+        silently. No redirects.
+      x-extension: msp-site/1
+      x-status: planned
+      security: [{dpop: ['sites:read', 'customers:discover']}]
+      parameters:
+        - $ref: '#/components/parameters/DirectoryCustomer'
+      responses:
+        '200':
+          description: Selected sites
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MspSiteList'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Disabled'}
+  /connect/v1/contacts:
+    get:
+      tags: [extensions, resources]
+      operationId: listMspContacts
+      summary: Individually selected business contacts (msp-contact/1)
+      description: |
+        Each contact is selected individually on the exporting side, never "all contacts of a company", and the
+        scope approval requires step-up there. Business channels only. A withdrawn contact disappears from the
+        response; the receiver marks it stale and never deletes it. Requires msp-contact/1 and customer-directory/1
+        negotiated and both scopes. At most 500 records, never truncated silently. No redirects.
+      x-extension: msp-contact/1
+      x-status: planned
+      security: [{dpop: ['contacts:read', 'customers:discover']}]
+      parameters:
+        - $ref: '#/components/parameters/DirectoryCustomer'
+      responses:
+        '200':
+          description: Selected contacts
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MspContactList'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Disabled'}
 components:
   securitySchemes:
     dpop:
@@ -381,6 +494,16 @@ components:
       in: header
       required: true
       schema: {type: string, maxLength: 128}
+    DirectoryCustomer:
+      name: customer
+      in: query
+      required: false
+      description: 'Limit the answer to one customer-directory/1 id in this connection''s selection'
+      schema: {type: string, minLength: 1, maxLength: 128}
+  headers:
+    NoStore:
+      description: Resource answers are never cached
+      schema: {type: string, const: no-store}
   responses:
     Disabled:
       description: Agit8or Connect is switched off on this installation
@@ -591,3 +714,72 @@ components:
             token: {type: string, const: ok}
         peer_reached_at: {type: [integer, 'null']}
         nonce: {type: string}
+    CustomerDirectory:
+      description: 'customer-directory/1 answer (docs/CUSTOMER_DIRECTORY.md). Stable, non-recycled source ids and display names only; labels exclude ASCII controls, DEL and strings of only spaces.'
+      x-extension: customer-directory/1
+      x-status: planned
+      type: object
+      required: [customers]
+      properties:
+        customers:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: {type: string, minLength: 1, maxLength: 128}
+              label: {type: string, minLength: 1, maxLength: 200}
+    MspFields:
+      description: 'Optional members of the record schema the exporting administrator approved for this connection, sorted. Required members are always present and are not listed.'
+      type: array
+      uniqueItems: true
+      items: {type: string, minLength: 1, maxLength: 64}
+    MspCompanyList:
+      description: 'msp-company/1 answer (docs/profiles/MSP_SHARED_CONTRACTS.md). Records follow the catalog schema msp.company-1.'
+      x-extension: msp-company/1
+      x-status: planned
+      type: object
+      required: [schema, fields, companies]
+      properties:
+        schema: {type: string, const: msp.company/1}
+        fields: {$ref: '#/components/schemas/MspFields'}
+        companies:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            description: 'A record that validates against the catalog schema named by x-catalog-schema (strict sender); a receiver drops unknown and unapproved members first.'
+            x-catalog-schema: '../catalog/schemas/profiles/msp/msp.company-1.schema.json'
+    MspSiteList:
+      description: 'msp-site/1 answer (docs/profiles/MSP_SHARED_CONTRACTS.md). Records follow the catalog schema msp.site-1.'
+      x-extension: msp-site/1
+      x-status: planned
+      type: object
+      required: [schema, fields, sites]
+      properties:
+        schema: {type: string, const: msp.site/1}
+        fields: {$ref: '#/components/schemas/MspFields'}
+        sites:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            description: 'A record that validates against the catalog schema named by x-catalog-schema (strict sender); a receiver drops unknown and unapproved members first.'
+            x-catalog-schema: '../catalog/schemas/profiles/msp/msp.site-1.schema.json'
+    MspContactList:
+      description: 'msp-contact/1 answer (docs/profiles/MSP_SHARED_CONTRACTS.md). Records follow the catalog schema msp.contact-1.'
+      x-extension: msp-contact/1
+      x-status: planned
+      type: object
+      required: [schema, fields, contacts]
+      properties:
+        schema: {type: string, const: msp.contact/1}
+        fields: {$ref: '#/components/schemas/MspFields'}
+        contacts:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            description: 'A record that validates against the catalog schema named by x-catalog-schema (strict sender); a receiver drops unknown and unapproved members first.'
+            x-catalog-schema: '../catalog/schemas/profiles/msp/msp.contact-1.schema.json'

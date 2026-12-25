@@ -115,6 +115,7 @@ class PeerConnection:
     inbound_scopes: List[str] = field(default_factory=list)    # what the peer may do on us
     outbound_scopes: List[str] = field(default_factory=list)   # what we may do on the peer
     peer_requested_scopes: List[str] = field(default_factory=list)
+    directory_ids: List[str] = field(default_factory=list)  # explicit local export selections only
     proposed_tenants: List[dict] = field(default_factory=list)
     request_id: str = ''
     request_jti: str = ''
@@ -155,7 +156,7 @@ class ReferencePeer:
                  quick_connect: bool = False, egress: Optional[List[str]] = None,
                  source_address: Optional[str] = None, replay=None, rate_limiter: Optional[RateLimiter] = None,
                  elevated: Optional[ElevatedGrantPolicy] = None, actions: Optional[ActionApprovals] = None,
-                 extensions: Optional[dict] = None):
+                 extensions: Optional[dict] = None, profile_catalog=None):
         self.base = base_url.rstrip('/')
         self.network = network
         self.installation_id = str(uuid.uuid4())
@@ -174,8 +175,9 @@ class ReferencePeer:
         # Post-1.1 negotiated extensions (extensions.py). Off unless asked for, so the default reference peer
         # still publishes exactly the 1.0 / 1.1 discovery document.
         self.extensions = dict(extensions or {})
+        self.profile_catalog = profile_catalog
         self.nonces = ext.NonceIssuer(ext.new_nonce_secret(), clock=clock)
-        self.tenants = dict(tenants or {'cust-1': 'Customer One', 'cust-2': 'Customer Two'})
+        self.tenants = dict(tenants if tenants is not None else {'cust-1': 'Customer One', 'cust-2': 'Customer Two'})
         self.pepper = secrets.token_bytes(32)
         self.invitations: List[dict] = []
         self.connections: Dict[str, PeerConnection] = {}
@@ -210,8 +212,9 @@ class ReferencePeer:
                 'api_base': self.url(API)}
 
     def document(self) -> dict:
+        publish = self.catalog.get('events:publish')
         doc = discovery.build_document(app=self.app, endpoints=self.endpoints(), catalog=self.catalog,
-                                       events=['alert.raised', 'alert.resolved', 'connect.test'],
+                                       events=list(publish.events) if publish and publish.available else [],
                                        tenant_model={'name': 'customer', 'description': 'A business the '
                                                      'operator serves'})
         if self.qc_advertise:
@@ -284,6 +287,12 @@ class ReferencePeer:
                                                           conn.id, now=self.now()))
             if method == 'POST' and path == f'{API}/events':
                 return self._events(headers, body)
+            if method == 'GET' and path == f'{API}/customer-directory':
+                from .directory import directory
+                conn, scopes = self._authenticate(method, url, headers)
+                shared = [{'id': k, 'label': self.tenants[k]} for k in sorted(conn.directory_ids)
+                          if k in self.tenants]
+                return self._json(200, directory(conn.negotiated, scopes, shared), {'Cache-Control': 'no-store'})
             if path in (f'{API}/capabilities', f'{API}/test', f'{API}/customers', f'{API}/customers/current'):
                 return self._resource(method, url, path, headers)
             if method == 'POST' and path == f'{API}/remote-actions':
@@ -520,6 +529,8 @@ class ReferencePeer:
         if (kid and kid not in conn.remote_keys) or self.now() >= conn.remote_keys_expire_at:
             if self.now() - conn.remote_keys_fetched_at >= 60:
                 self._refresh_remote_keys(conn)
+            if self.now() >= conn.remote_keys_expire_at:
+                raise ConnectError('key_refresh_required', 'peer key refresh unavailable', 503)
 
     def _refresh_remote_keys(self, conn: PeerConnection):
         conn.remote_keys_fetched_at = self.now()
@@ -594,6 +605,25 @@ class ReferencePeer:
                 allowed.update(sc.events)
         return allowed
 
+    def _profile_data(self, conn, env):
+        """Optional strict profile mode for reference tests. Only use the authenticated peer identities."""
+        matches = []
+        for name, version in conn.negotiated.items():
+            pid = f'{name}/{version}'
+            profile = self.profile_catalog.profiles.get(pid)
+            if not profile or profile['extension'] != {'name': name, 'version': version}:
+                continue
+            for event in profile['events']:
+                if (event['type'] == env['type'] and event['sender'] == conn.remote_app.get('type')
+                        and event['receiver'] == self.app['type']):
+                    matches.append(pid)
+        if len(matches) != 1:
+            raise ConnectError('event_type_not_allowed', 'no unique negotiated direction', 403)
+        data, errors = self.profile_catalog.receive_event_data(matches[0], env['type'], env['data'])
+        if errors:
+            raise ConnectError(INVALID_REQUEST, 'profile data invalid', 400)
+        return data
+
     def _events(self, headers, body) -> Response:
         cid = webhooks._h(headers, webhooks.H_CONNECTION)
         src = self._source()
@@ -616,6 +646,8 @@ class ReferencePeer:
             raise ConnectError('event_type_not_allowed', f'event type {env["type"]} is not allowed', 403)
         if not webhooks.is_connection_event(env):
             authorize(self.grants, conn.id, env.get('tenant', ''), 'events:publish', conn.inbound_scopes)
+            if self.profile_catalog is not None:
+                env['data'] = self._profile_data(conn, env)
         if not self.replay.add('event', f'{conn.id}:{eid}', self.now() + 7 * 86400):
             return self._json(200, {'status': 'duplicate', 'id': eid})
         if env['loop']:
@@ -678,6 +710,7 @@ class ReferencePeer:
                                        responder_installation=info.installation_id, request_jti=claims['jti'],
                                        now=self.now())
         conn.remote_keys = {rjwk['kid']: keys.public_key_from_jwk(rjwk)}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_connection_id = ack['connection_id']
         conn.request_id, conn.request_jti, conn.request_jws = data['request_id'], claims['jti'], req
         conn.sas = pairing.short_authentication_string(pairing.transcript_hash(
@@ -803,7 +836,7 @@ class ReferencePeer:
                           timestamp=self.now())
         return self.network.request('POST', conn.remote_endpoints['events'], h, body)
 
-    def rotate(self, conn_id: str, overlap: int = 3600) -> bool:
+    def rotate(self, conn_id: str, overlap: int = 3600, *, publish_staged=None) -> bool:
         """Stage a new key, prove the peer accepts it, then promote; on
         failure the new key is marked failed and the old one stays active."""
         conn = self.connections[conn_id]
@@ -811,6 +844,8 @@ class ReferencePeer:
         new = self._new_key(conn, state=rotation.STAGED)
         new_kid = keys.thumbprint(new)
         try:
+            if publish_staged is not None:
+                publish_staged()
             self.get_token(conn_id, key=new)
         except ConnectError:
             conn.keys[new_kid]['state'] = rotation.transition(rotation.STAGED, 'validation_failed')
@@ -915,7 +950,9 @@ class ReferencePeer:
         conn.remote_installation = accept['iss']
         conn.remote_app = dict(accept['app'])
         conn.remote_endpoints = info.endpoints
+        conn.negotiated = self._negotiate(info.raw, info.url)
         conn.remote_keys = {ack_jwk['kid']: keys.public_key_from_jwk(ack_jwk)}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_connection_id = ack['connection_id']
         conn.request_id, conn.request_jti, conn.request_jws = data['request_id'], eclaims['jti'], exch
         conn.sas = qc.sas(qc.transcript_from_messages(att['invitation'], resp['accept'], exch))
@@ -982,7 +1019,9 @@ class ReferencePeer:
         conn.remote_app = claims['app']
         conn.remote_connection_id = claims['connection_id']
         conn.remote_keys = {grant['jwk']['kid']: keys.public_key_from_jwk(grant['jwk'])}
+        conn.remote_keys_expire_at = self.now() + 3600
         conn.remote_endpoints = info.endpoints
+        conn.negotiated = self._negotiate(info.raw, info.url)
         conn.peer_requested_scopes = list(claims.get('requested_scopes') or [])
         conn.proposed_tenants = pairing.tenant_list(claims.get('proposed_tenants'))
         conn.request_id, conn.request_jti, conn.request_jws = str(uuid.uuid4()), claims['jti'], token
