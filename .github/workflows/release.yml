@@ -13,11 +13,26 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Require a protected stable tag on reviewed main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_PROTECTED" == true ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          python3 - <<'PY'
+          import json, os, tomllib
+          expected = os.environ['GITHUB_REF_NAME'][1:]
+          with open('python/pyproject.toml', 'rb') as f:
+              assert tomllib.load(f)['project']['version'] == expected, 'Python version mismatch'
+          with open('typescript/package.json') as f:
+              assert json.load(f)['version'] == expected, 'TypeScript version mismatch'
+          PY
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
@@ -54,14 +69,40 @@ jobs:
           mkdir -p dist
           bash tools/check_packages.sh dist
           cyclonedx-py requirements requirements/ci.txt --of JSON -o dist/sbom-python.cdx.json
+          for role in clientst0r rem0te opnmgr st0r; do
+            python tools/host_kit.py --app "$role" --output "$RUNNER_TEMP/$role"
+            tar -czf "dist/$role-kit.tar.gz" -C "$RUNNER_TEMP" "$role"
+          done
+          python tools/sdk_release.py dist "$GITHUB_REF_NAME" "$GITHUB_SHA"
           (cd dist && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-${{ github.ref_name }}
           path: dist/
-      - name: Draft release with the artifacts
+  publish-draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: connect-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist
+      - name: Verify downloaded artifacts
+        run: (cd dist && sha256sum --strict -c SHA256SUMS)
+      - name: Attach signed build provenance
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-path: 'dist/*'
+      - name: Create draft only (never publish automatically)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/* --draft --verify-tag --title "${{ github.ref_name }}" \
-            --notes "Draft - review CHANGELOG.md and the artifacts before publishing."
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "Review tests, provenance, package versions and immutable release settings before publication."

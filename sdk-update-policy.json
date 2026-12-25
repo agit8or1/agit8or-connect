@@ -1,0 +1,11 @@
+{
+  "schema": "agit8or-connect/sdk-update-policy/1",
+  "minimum_version": "1.3.0",
+  "revoked_versions": [],
+  "roles": {
+    "clientst0r": "python",
+    "rem0te": "typescript",
+    "opnmgr": "php",
+    "st0r": "typescript"
+  }
+}
