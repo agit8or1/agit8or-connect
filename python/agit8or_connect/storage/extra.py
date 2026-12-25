@@ -136,7 +136,7 @@ class SqlEventQueue:
 
 class SqlAuditLog:
     """Append-only hash chain (audit.py). append() reads the head and inserts the next row in one write
-    transaction; the primary key on seq makes a concurrent second writer fail instead of forking the chain."""
+    transaction. SQLite begins an immediate write. PostgreSQL serializes appends with the TypeScript store."""
 
     def __init__(self, backend, clock: Callable[[], float] = time.time):
         self.backend, self.clock = backend, clock
@@ -148,6 +148,9 @@ class SqlAuditLog:
         from .. import audit
         rec = audit.redact(record)
         with self._tx() as cur:
+            # Lock before reading, including when there is no first row to lock yet.
+            if self.backend.name == 'postgres':
+                cur.execute('LOCK TABLE connect_audit IN SHARE ROW EXCLUSIVE MODE')
             head = cur.execute('SELECT seq, hash FROM connect_audit ORDER BY seq DESC LIMIT 1').fetchone()
             seq, prev = (int(head[0]) + 1, head[1]) if head else (1, audit.GENESIS)
             h = audit.entry_hash(prev, rec)
