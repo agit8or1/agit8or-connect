@@ -178,6 +178,19 @@ tokens, certificates' private halves, raw log lines, e-mail addresses of people.
 are sent only when the sender's field permissions allow. Unknown values are `null` and MUST be displayed as unknown,
 never as healthy or compliant. `stale: true` marks last-known values.
 
+### Optional firewall summary (catalog 0.5.0 candidate)
+
+Inventory adds optional `platform.manufacturer`, `updates.available_count`,
+`updates.checked_at` and `backup.age_seconds`. Health adds optional
+`uptime_seconds`, `interfaces` (at most 32 names, roles, statuses and error-count deltas),
+`last_communication_at` and `active_incidents`. Null is unknown, not zero or healthy;
+`stale` continues to mark last-known telemetry. No IP addresses, configuration, raw
+logs, credentials or incident details are added. Senders must explicitly select the
+fields and send them only with the existing negotiated profile and approved tenant
+grant, to a peer whose reviewed catalog declares the fields. No new authority or
+operational capability is conveyed; do not advertise implementation until both
+hosts have been updated and independently tested.
+
 ## 9. Compatibility and versioning
 
 - Optional members MAY be added to a `/1` schema: an older receiver drops what it does not know (§4). A sender

@@ -12,7 +12,7 @@ from agit8or_connect.catalog import verify_release
 from agit8or_connect.sync import routes
 from agit8or_connect.msp import RESOURCES
 
-PIN = '657450b953ae990c9bc7062ba4e84ed03c66ec4adbd1de0f3d3bdc83a5a5a9f4'
+PIN = '96b20d8855968086768561a21dd51f3b56c8198b357dec6b3c79cd2250e6800a'
 HUB = 'clientst0r'
 MSP_RESOURCES = {kind: (ext, scope) for kind, (ext, scope, *_) in RESOURCES.items()}
 SDK = {'clientst0r': 'python', 'opnmgr': 'php', 'rem0te': 'typescript', 'st0r': 'typescript'}
