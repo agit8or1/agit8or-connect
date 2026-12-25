@@ -49,6 +49,30 @@ foreach (glob("{$root}/examples/opnmgr-clientst0r-1/invalid/*.json") as $f) {
     }
 }
 
+T::group('msp-* contract fixtures');
+foreach (['msp-asset/1', 'msp-ticket-sync/1', 'msp-endpoint-inventory/1'] as $pid) {
+    $dir = "{$root}/examples/" . str_replace('/', '-', $pid);
+    foreach (['valid', 'invalid'] as $kind) {
+        $files = glob("{$dir}/{$kind}/*.json");
+        T::ok($files !== [], "{$pid} {$kind} fixtures present");
+        foreach ($files as $f) {
+            $doc = Json::decode((string)file_get_contents($f));
+            $env = $doc['envelope'];
+            $sent = $c->validateEventData($pid, $env['type'], $env['data']);
+            [$clean, $errs] = $c->receiveEventData($pid, $env['type'], $env['data']);
+            if ($kind === 'valid') {
+                T::eq([], $sent, 'sender valid ' . basename($f));
+                T::ok($errs === [] && Json::canonical($clean) === Json::canonical($env['data']), 'receiver unchanged ' . basename($f));
+            } elseif ($doc['receiver_outcome'] === 'refused') {
+                T::ok($sent !== [] && $errs !== [], 'sender and receiver refuse ' . basename($f));
+            } else {
+                T::ok($sent !== [] && $errs === [] && !str_contains(Json::canonical($clean), $doc['dropped']),
+                    'receiver drops unknown members ' . basename($f));
+            }
+        }
+    }
+}
+
 T::group('release verification');
 $tmp = sys_get_temp_dir() . '/a8c-cat-' . getmypid();
 exec('rm -rf ' . escapeshellarg($tmp) . ' && cp -r ' . escapeshellarg($root) . ' ' . escapeshellarg($tmp));

@@ -48,7 +48,7 @@ export function prepareSync(catalog: ApplicationCatalog, b: SyncBinding, e: Reco
   if (result.errors.length || typeof e.id !== 'string' || !e.id || (e.version !== undefined && e.version !== 1))
     throw new ConnectError('invalid_request','invalid profile event');
   const data = result.data as Record<string,any>;
-  const obj = data.incident_id ?? data.device_id ?? data.asset_id ?? data.firewall?.id;
+  const obj = data.source_id ?? data.incident_id ?? data.device_id ?? data.asset_id ?? data.firewall?.id;
   if (!obj || !Number.isSafeInteger(data.revision) || data.revision < 1)
     throw new ConnectError('invalid_request','invalid subject or revision');
   const scope = [b.owner_id,b.connection_id,b.peer_installation];
