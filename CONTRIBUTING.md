@@ -26,7 +26,7 @@ for interoperability before anything else.
 ```bash
 cd python && python -m unittest discover && python -m agit8or_connect.tools.generate_vectors --check && cd ..
 cd typescript && npm test && cd ..
-for t in vectors vectors_qc catalog sdk; do php php/tests/${t}_test.php; done
+for t in vectors vectors_qc catalog sdk msp; do php php/tests/${t}_test.php; done
 python tools/build_schemas.py --check
 cd conformance && CONFORMANCE_REQUIRE_NODE=1 python -m unittest discover && cd ..
 ```

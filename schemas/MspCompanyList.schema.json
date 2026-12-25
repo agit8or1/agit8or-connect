@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/agit8or1/agit8or-connect/schemas/MspCompanyList.schema.json",
+  "x-source": "openapi/openapi.yaml#/components/schemas/MspCompanyList",
+  "description": "msp-company/1 answer (docs/profiles/MSP_SHARED_CONTRACTS.md). Records follow the catalog schema msp.company-1.",
+  "x-extension": "msp-company/1",
+  "x-status": "planned",
+  "type": "object",
+  "required": [
+    "schema",
+    "fields",
+    "companies"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "msp.company/1"
+    },
+    "fields": {
+      "$ref": "MspFields.schema.json"
+    },
+    "companies": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "description": "A record that validates against the catalog schema named by x-catalog-schema (strict sender); a receiver drops unknown and unapproved members first.",
+        "x-catalog-schema": "../catalog/schemas/profiles/msp/msp.company-1.schema.json"
+      }
+    }
+  }
+}

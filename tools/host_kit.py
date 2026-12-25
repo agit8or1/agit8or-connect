@@ -10,9 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'python'))
 from agit8or_connect.catalog import verify_release
 from agit8or_connect.sync import routes
+from agit8or_connect.msp import RESOURCES
 
-PIN = 'c7f8ad36c7ebc59426510bfde6363726652437d0fd813211220a951fdbaa1332'
+PIN = '96b20d8855968086768561a21dd51f3b56c8198b357dec6b3c79cd2250e6800a'
 HUB = 'clientst0r'
+MSP_RESOURCES = {kind: (ext, scope) for kind, (ext, scope, *_) in RESOURCES.items()}
 SDK = {'clientst0r': 'python', 'opnmgr': 'php', 'rem0te': 'typescript', 'st0r': 'typescript'}
 
 
@@ -23,7 +25,12 @@ def export(app, out):
                   if HUB in p['applications'] and app in p['applications']}
     versions = {name: values[0] for name, values in extensions.items()}
     extensions['customer-directory'] = [1]
+    for name, _ in MSP_RESOURCES.values():
+        extensions[name] = [1]
+    resources = {kind: dict(enabled=False, fields=[], shared_ids=[], scope=scope)
+                 for kind, (_, scope) in MSP_RESOURCES.items()}
     config = dict(app=app, directory=dict(enabled=False, shared_ids=[], scope='customers:discover'),
+                  msp_resources=resources,
                   hub=HUB, role='hub' if app == HUB else 'spoke',
                   enabled=False, grants=[], connections=[], catalog_sha256=PIN,
                   allowed_peers=peers, candidate_extensions=extensions,
@@ -35,7 +42,9 @@ def export(app, out):
         'php': ('src', '*.php', 'composer.json'),
     }[sdk]
     paths = [ROOT / 'AGENTS.md', ROOT / 'docs/SECURE_SDK_UPDATES.md', ROOT / 'docs/INTEGRATION_CHECKLIST.md',
-             ROOT / 'docs/CLAUDE_INTEGRATION_GUIDE.md', ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
+             ROOT / 'docs/CLAUDE_INTEGRATION_GUIDE.md', ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md',
+             ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
+             ROOT / 'docs/profiles/MSP_SHARED_CONTRACTS.md',
              ROOT / 'docs/QUICK_CONNECT_SPECIFICATION.md', ROOT / 'docs/PRODUCTION_READINESS.md', ROOT / 'integration/sync.sql',
              ROOT / sdk / metadata, ROOT / sdk / 'README.md']
     if sdk == 'typescript':
