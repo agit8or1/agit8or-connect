@@ -37,6 +37,7 @@ jobs:
             python tools/host_kit.py --app "$role" --output "$RUNNER_TEMP/$role"
             tar -czf "$RUNNER_TEMP/artifacts/$role-kit.tar.gz" -C "$RUNNER_TEMP" "$role"
           done
+          python tools/sdk_release.py "$RUNNER_TEMP/artifacts" v1.3.0 "$GITHUB_SHA"
           cd "$RUNNER_TEMP/artifacts"
           echo "$GITHUB_SHA" > SOURCE_COMMIT
           sha256sum * > SHA256SUMS

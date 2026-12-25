@@ -41,7 +41,9 @@ def export(app, out):
         'typescript': ('src', '*.ts', 'package.json'),
         'php': ('src', '*.php', 'composer.json'),
     }[sdk]
-    paths = [ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md', ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
+    paths = [ROOT / 'AGENTS.md', ROOT / 'docs/SECURE_SDK_UPDATES.md', ROOT / 'docs/INTEGRATION_CHECKLIST.md',
+             ROOT / 'docs/CLAUDE_INTEGRATION_GUIDE.md', ROOT / 'LICENSE', ROOT / 'docs/HOST_SYNC.md',
+             ROOT / 'docs/CUSTOMER_DIRECTORY.md', ROOT / 'docs/profiles/MSP_INTEROP.md',
              ROOT / 'docs/profiles/MSP_SHARED_CONTRACTS.md',
              ROOT / 'docs/QUICK_CONNECT_SPECIFICATION.md', ROOT / 'docs/PRODUCTION_READINESS.md', ROOT / 'integration/sync.sql',
              ROOT / sdk / metadata, ROOT / sdk / 'README.md']

@@ -234,11 +234,13 @@ class ElevatedGrantPolicy:
         return bool(p) and p['proposer'] != p['approver'] and set(elevated) <= set(p['scopes'])
 
     def authorized_scopes(self, connection_id: str, fingerprint: str, scopes: Iterable[str]) -> List[str]:
-        """`scopes` minus any elevated scope not currently covered (for token issue and every use)."""
+        """Return available scopes, excluding elevated scopes not currently covered."""
         scopes = sorted(set(scopes))
         if self.is_authorized(connection_id, fingerprint, scopes):
             return scopes
-        return [s for s in scopes if (self.catalog.get(s) and self.catalog.get(s).risk not in ELEVATED_RISKS)]
+        return [name for name in scopes
+                if (scope := self.catalog.get(name)) is not None
+                and scope.available and scope.risk not in ELEVATED_RISKS]
 
     def revoke(self, connection_id: str) -> int:
         return self.store.invalidate(connection_id, status='revoked')
