@@ -61,8 +61,7 @@ export class ElevatedGrantPolicy {
     clock?: () => number; killSwitch?: () => boolean } = {}) { this.store = store; this.catalog = catalog; this.o = o; }
   private now() { return Math.floor((this.o.clock ?? nowS)()); }
   private fresh(a: AdminAuth) {
-    const age = this.now() - a.reauthenticatedAt;
-    if (!a.adminId || age < -60 || age > (this.o.reauthMaxAge ?? REAUTH_MAX_AGE)) throw new ConnectError('reauthentication_required', 'sign in again to approve elevated permissions', 403);
+    requireFreshAdmin(a, this.now(), this.o.reauthMaxAge);
   }
   classify(scopes: Iterable<string>) {
     const r = classifyScopes(this.catalog, scopes);
@@ -100,7 +99,7 @@ export class ElevatedGrantPolicy {
   authorizedScopes(connectionId: string, fingerprint: string, scopes: string[]): string[] {
     const s = [...new Set(scopes)].sort();
     if (this.isAuthorized(connectionId, fingerprint, s)) return s;
-    return s.filter((n) => { const sc = this.catalog.get(n); return sc && !ELEVATED.has(sc.risk); });
+    return s.filter((n) => { const sc = this.catalog.get(n); return sc && sc.available !== false && !ELEVATED.has(sc.risk); });
   }
   revoke(connectionId: string) { this.store.invalidate(connectionId, '', 'revoked'); }
 }
@@ -153,32 +152,104 @@ export class SqliteActionApprovalStore implements ActionApprovalStore {
   }
 }
 
-export class ActionApprovals {
-  store: ActionApprovalStore; o: { ttl?: number; reauthMaxAge?: number; clock?: () => number; killSwitch?: () => boolean };
-  constructor(store: ActionApprovalStore, o: { ttl?: number; reauthMaxAge?: number; clock?: () => number; killSwitch?: () => boolean } = {}) { this.store = store; this.o = o; }
-  private now() { return Math.floor((this.o.clock ?? nowS)()); }
-  request(o: { connectionId: string; tenant: string; target: string; actionType: string; params: unknown; operator: string; requiredScope: string }): ActionRequest {
-    for (const [n, v] of [['tenant', o.tenant], ['target', o.target], ['action_type', o.actionType], ['operator', o.operator]] as const) {
-      if (typeof v !== 'string' || !v || v.length > 256) throw new ConnectError('invalid_request', `${n} missing or malformed`, 400);
+type ActionOptions = { ttl?: number; reauthMaxAge?: number; clock?: () => number; killSwitch?: () => boolean };
+type Action = { connectionId: string; tenant: string; target: string; actionType: string; params: unknown };
+type RequestInput = Action & { operator: string; requiredScope: string };
+type Match = Parameters<ActionApprovalStore['consume']>[1];
+
+export interface AsyncActionApprovalStore {
+  create(request: ActionRequest): Promise<void>;
+  get(id: string): Promise<{ operator: string } | null>;
+  decide(id: string, approve: boolean, admin: string, now: number): Promise<boolean>;
+  consume(id: string, match: Match, now: number): Promise<boolean>;
+}
+
+function requireFreshAdmin(admin: AdminAuth, now: number, maxAge = REAUTH_MAX_AGE) {
+  const age = now - admin?.reauthenticatedAt;
+  if (!admin?.adminId || typeof admin.adminId !== 'string' || !Number.isFinite(admin.reauthenticatedAt) ||
+      !Number.isFinite(age) || !Number.isFinite(maxAge) || maxAge < 0 || age < -60 || age > maxAge)
+    throw new ConnectError('reauthentication_required', 'sign in again to approve this operation', 403);
+}
+
+function binding(o: Action): Match {
+  return { connection_id: o.connectionId, tenant: o.tenant, target: o.target,
+    action_type: o.actionType, params_sha256: actionParamsDigest(o.params) };
+}
+
+class ActionPolicy {
+  o: ActionOptions;
+  constructor(options: ActionOptions) { this.o = options; }
+  protected now() { return Math.floor((this.o.clock ?? nowS)()); }
+  protected makeRequest(o: RequestInput): ActionRequest {
+    for (const k of ['connectionId','tenant','target','actionType','operator','requiredScope'] as const) {
+      if (typeof o[k] !== 'string' || !o[k] || o[k].length > 256)
+        throw new ConnectError('invalid_request', k + ' missing or malformed', 400);
     }
     const now = this.now();
-    const r: ActionRequest = { id: randomUUID(), connection_id: o.connectionId, tenant: o.tenant, target: o.target, action_type: o.actionType,
-      params_sha256: actionParamsDigest(o.params), operator: o.operator, required_scope: o.requiredScope, requested_at: now, expires_at: now + (this.o.ttl ?? 900) };
+    const ttl = this.o.ttl ?? 900;
+    if (!Number.isSafeInteger(ttl) || ttl < 1 || !Number.isSafeInteger(now + ttl))
+      throw new ConnectError('invalid_request', 'invalid approval lifetime');
+    return { id: randomUUID(), ...binding(o), operator: o.operator, required_scope: o.requiredScope,
+      requested_at: now, expires_at: now + ttl };
+  }
+  protected enabled() {
+    if (this.o.killSwitch?.()) throw new ConnectError('kill_switch', 'actions are blocked while the kill switch is engaged', 503);
+  }
+  protected checkAdmin(approve: boolean, admin: AdminAuth) {
+    if (approve) this.enabled();
+    requireFreshAdmin(admin, this.now(), this.o.reauthMaxAge);
+  }
+  protected checkOperator(r: { operator: string } | null, admin: AdminAuth) {
+    if (!r) throw new ConnectError('not_found', 'no such action request', 404);
+    if (r.operator === admin.adminId) throw new ConnectError('second_admin_required', 'the operator cannot approve their own action', 403);
+  }
+  protected decided(ok: boolean) {
+    if (ok !== true) throw new ConnectError('approval_mismatch', 'the action request is no longer pending', 409);
+  }
+  protected consumed(ok: boolean) {
+    if (ok !== true) throw new ConnectError('action_approval_required', 'this action needs an approval for exactly these parameters', 403);
+  }
+}
+
+export class ActionApprovals extends ActionPolicy {
+  store: ActionApprovalStore;
+  constructor(store: ActionApprovalStore, o: ActionOptions = {}) { super(o); this.store = store; }
+  request(o: RequestInput): ActionRequest {
+    const r = this.makeRequest(o);
     this.store.create(r);
     return r;
   }
   decide(id: string, approve: boolean, admin: AdminAuth) {
-    if (approve && this.o.killSwitch?.()) throw new ConnectError('kill_switch', 'approvals are blocked while the kill switch is engaged', 503);
-    const age = this.now() - admin.reauthenticatedAt;
-    if (!admin.adminId || age < -60 || age > (this.o.reauthMaxAge ?? REAUTH_MAX_AGE)) throw new ConnectError('reauthentication_required', 'sign in again to decide on this action', 403);
-    const r = this.store.get(id);
-    if (!r) throw new ConnectError('not_found', 'no such action request', 404);
-    if (r.operator === admin.adminId) throw new ConnectError('second_admin_required', 'the operator cannot approve their own action', 403);
-    if (!this.store.decide(id, approve, admin.adminId, this.now())) throw new ConnectError('approval_mismatch', 'the action request is no longer pending', 409);
+    this.checkAdmin(approve, admin);
+    this.checkOperator(this.store.get(id), admin);
+    this.decided(this.store.decide(id, approve, admin.adminId, this.now()));
   }
-  consume(id: string, o: { connectionId: string; tenant: string; target: string; actionType: string; params: unknown }) {
-    if (this.o.killSwitch?.()) throw new ConnectError('kill_switch', 'actions are blocked while the kill switch is engaged', 503);
-    if (!id || !this.store.consume(id, { connection_id: o.connectionId, tenant: o.tenant, target: o.target, action_type: o.actionType,
-      params_sha256: actionParamsDigest(o.params) }, this.now())) throw new ConnectError('action_approval_required', 'this action needs an approval for exactly these parameters', 403);
+  consume(id: string, o: Action) {
+    this.enabled();
+    this.consumed(!!id && this.store.consume(id, binding(o), this.now()));
+  }
+}
+
+/** Await consume before acting. An emergency stop during the transaction burns the approval. */
+export class AsyncActionApprovals extends ActionPolicy {
+  store: AsyncActionApprovalStore;
+  constructor(store: AsyncActionApprovalStore, o: ActionOptions = {}) { super(o); this.store = store; }
+  async request(o: RequestInput): Promise<ActionRequest> {
+    const r = this.makeRequest(o);
+    await this.store.create(r);
+    return r;
+  }
+  async decide(id: string, approve: boolean, auth: AdminAuth) {
+    const admin = { ...auth };
+    this.checkAdmin(approve, admin);
+    const r = await this.store.get(id);
+    this.checkAdmin(approve, admin);
+    this.checkOperator(r, admin);
+    this.decided(await this.store.decide(id, approve, admin.adminId, this.now()));
+  }
+  async consume(id: string, o: Action) {
+    this.enabled();
+    this.consumed(!!id && await this.store.consume(id, binding(o), this.now()));
+    this.enabled();
   }
 }

@@ -3,4 +3,5 @@
 cryptography>=42
 PyJWT>=2.10
 PyYAML>=6
-hypothesis>=6.176.0
+hypothesis>=6.100; python_version < "3.11"
+hypothesis>=6.176.0; python_version >= "3.11"

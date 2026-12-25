@@ -7,6 +7,34 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Added
 
+- SDK 1.3.0 release candidate, protocol revision 1.1. Install checks for Python, JavaScript and PHP,
+  disabled host kits in CI, an interactive staging probe, four-role HTTPS tests, mixed-SDK MariaDB
+  coverage and a sustained four-process PostgreSQL sync test.
+- Reference peers cache verified pairing keys consistently and suspend verification when a required
+  refresh fails. The HTTPS test harness publishes staged keys before rotation validation.
+
+- ClientSt0r hub kits, catalog 0.4.0 with endpoint and backup health for the hub, and optional
+  customer-directory/1 for explicitly selected company imports in either direction.
+
+- Offline app kits, negotiated route selection and transactional revision tracking in Python,
+  TypeScript and PHP. Reference Quick Connect now retains profile negotiation on both sides.
+
+- Catalog 0.3.0 adds five planned pair profiles alongside opnmgr-clientst0r/1, signed fixture
+  exchange across three SDKs and four-peer conformance checks for all twelve directions.
+- TypeScript adapter for the native rem0te backup v1 dry run and optional push from St0r snapshots.
+  The optional offline host check reads the four local Git checkouts.
+
+- TypeScript `AsyncRateLimiter` and `AsyncActionApprovals`, PostgreSQL policy integration tests and an eight-client
+  PostgreSQL baseline with cycle latency percentiles and verified audit records.
+
+- TypeScript audit redaction, signed checkpoints, verified exports and persistent SQLite and PostgreSQL audit logs.
+- Asynchronous PostgreSQL stores for replay, rate limits, destination and source policies, action approvals and
+  leased events. CI tests concurrent workers in a disposable schema with the host-provided driver.
+
+- TypeScript discovery and tenant resolution, inbound source rules with change preview and rollback checks,
+  lifecycle and health tracking, reconnect policy, SQLite source policy store and leased event outbox.
+  A conformance test exercises the same SQLite database from Python and Node. No wire or vector changes.
+
 - TypeScript catalog support (`typescript/src/catalog.ts`): `loadCatalog`, `verifyCatalogRelease` (pinned digest or
   host-configured Ed25519 keys, exact file match, rollback guard), `capabilityExpansions`, and profile event data
   checks as sender (`validateEventData`) or receiver (`receiveEventData`, unknown members dropped). All three SDKs now
@@ -14,11 +42,18 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ### Changed
 
+- Guarded transport includes the destination lookup in its total deadline and closes timed-out TCP attempts.
+- Approval policies require finite reauthentication times and rate limits reject invalid counter data.
+
+- Python and TypeScript PostgreSQL audit writers now serialize before reading the chain head.
+
 - Catalog 0.2.0: `opnmgr` Connect support moves from `planned` to `preview`, because OPNManager 3.86.0 shipped the
   connector (simulated-peer tests only). Quick Connect is listed as preview, initiator only from 3.87.0, and the sync
   events from 3.87.0. The `opnmgr-clientst0r/1` profile stays `planned` until Clientst0r implements it.
 
 ### Fixed
+
+- Security: Python and TypeScript elevated-grant authorization fallback excludes unavailable ordinary scopes, including permissions withdrawn after approval. Regression tests cover disabled, unknown, mixed and withdrawn scopes.
 
 - `opnmgr-clientst0r/1` fixtures and profile text: the event `tenant` is the **sender's own id** for the customer
   (the receiver's grant was created under it), as PROTOCOL.md §8 defines. The 0.1.0 fixtures had the two directions

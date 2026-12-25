@@ -210,6 +210,18 @@ class Rotation(unittest.TestCase):
         net.down.clear()
         self.assertEqual(a.call(conn.id, 'POST', b.url(f'{API}/test')).status, 200)
 
+    def test_expired_ring_requires_successful_refresh(self):
+        a, b, conn, bconn, net, clock = paired()
+        clock.t += 3601
+        net.down.add('https://msp-a.example.test:443')
+        with self.assertRaises(ConnectError):
+            a.get_token(conn.id)
+        self.assertEqual(a.send_event(conn.id, 'connect.test', '', {}).status, 503)
+        net.down.clear()
+        clock.t += 61
+        self.assertEqual(a.send_event(conn.id, 'connect.test', '', {}).status, 200)
+        self.assertGreater(bconn.remote_keys_expire_at, clock.t)
+
     def test_unendorsed_key_refused(self):
         a, b, conn, bconn, net, clock = paired()
         rogue = keys.generate_private_key()
