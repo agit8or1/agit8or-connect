@@ -254,6 +254,20 @@ test('key envelope: vector shared with Python, row binding, rotation, file permi
   assert.equal(cipher.decryptBytes(v.envelope, aad).toString('hex'), v.plaintext_seed_hex);
   assert.equal(cipher.encryptBytes(Buffer.from(v.plaintext_seed_hex, 'hex'), aad, Buffer.from(v.nonce_b64url, 'base64url')), v.envelope);
   assert.equal(c.thumbprint(cipher.decryptPrivateKey(v.envelope, aad)), v.public_key_thumbprint);
+  // Never accept truncated, extended, or tampered authentication tags.
+  const [prefix, id, nonce, encoded] = v.envelope.split('.');
+  const ciphertextAndTag = Buffer.from(encoded, 'base64url');
+  const tampered = Buffer.from(ciphertextAndTag);
+  tampered[tampered.length - 1] ^= 1;
+  for (const invalid of [
+    ciphertextAndTag.subarray(0, ciphertextAndTag.length - 1),
+    ciphertextAndTag.subarray(0, ciphertextAndTag.length - 4),
+    Buffer.concat([ciphertextAndTag, Buffer.from([0])]),
+    tampered,
+  ]) {
+    const envelope = [prefix, id, nonce, invalid.toString('base64url')].join('.');
+    assert.throws(() => cipher.decryptBytes(envelope, aad), (e: c.ConnectError) => e.code === 'key_corrupt');
+  }
   for (const n of v.negative) {
     assert.throws(() => cipher.decryptBytes(n.envelope ?? v.envelope, Buffer.from(n.row_aad)), (e: c.ConnectError) => e.code === n.error, n.case);
   }
