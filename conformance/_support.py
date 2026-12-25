@@ -38,12 +38,16 @@ def jws_parts(token):
 # --- a minimal JSON Schema (2020-12 subset) validator -----------------------------------
 # Covers exactly the keywords used in schemas/: type, required, properties,
 # additionalProperties, items, const, enum, pattern, minLength, maxLength,
-# minimum, maximum, minItems, maxItems, oneOf, $ref (to a sibling file).
+# minimum, maximum, minItems, maxItems, uniqueItems, oneOf, $ref (to a file, relative to the
+# referencing schema's directory; a name without `.json` means `<name>.schema.json`, as in the catalog).
 # `format` and annotation keywords are ignored, as JSON Schema allows.
 
-def load_schema(name):
-    with open(os.path.join(SCHEMAS, name if name.endswith('.json') else name + '.schema.json'),
-              encoding='utf-8') as f:
+def _schema_path(name, base=SCHEMAS):
+    return os.path.normpath(os.path.join(base, name if name.endswith('.json') else name + '.schema.json'))
+
+
+def load_schema(name, base=SCHEMAS):
+    with open(_schema_path(name, base), encoding='utf-8') as f:
         return json.load(f)
 
 
@@ -58,10 +62,11 @@ _TYPES = {
 }
 
 
-def schema_errors(schema, value, path='$'):
+def schema_errors(schema, value, path='$', base=SCHEMAS):
     errs = []
     if '$ref' in schema:
-        errs += schema_errors(load_schema(schema['$ref']), value, path)
+        target = _schema_path(schema['$ref'], base)
+        errs += schema_errors(load_schema(target), value, path, os.path.dirname(target))
     t = schema.get('type')
     if t is not None:
         ts = t if isinstance(t, list) else [t]
@@ -84,9 +89,11 @@ def schema_errors(schema, value, path='$'):
     if isinstance(value, list):
         if len(value) < schema.get('minItems', 0) or len(value) > schema.get('maxItems', 1 << 30):
             errs.append(f'{path}: item count')
+        if schema.get('uniqueItems') and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
+            errs.append(f'{path}: duplicate items')
         if 'items' in schema:
             for i, v in enumerate(value):
-                errs += schema_errors(schema['items'], v, f'{path}[{i}]')
+                errs += schema_errors(schema['items'], v, f'{path}[{i}]', base)
     if isinstance(value, dict):
         for r in schema.get('required', []):
             if r not in value:
@@ -94,13 +101,13 @@ def schema_errors(schema, value, path='$'):
         props = schema.get('properties', {})
         for k, v in value.items():
             if k in props:
-                errs += schema_errors(props[k], v, f'{path}.{k}')
+                errs += schema_errors(props[k], v, f'{path}.{k}', base)
             elif schema.get('additionalProperties') is False:
                 errs.append(f'{path}: unexpected member {k}')
             elif isinstance(schema.get('additionalProperties'), dict):
-                errs += schema_errors(schema['additionalProperties'], v, f'{path}.{k}')
+                errs += schema_errors(schema['additionalProperties'], v, f'{path}.{k}', base)
     if 'oneOf' in schema:
-        ok = [s for s in schema['oneOf'] if not schema_errors(s, value, path)]
+        ok = [s for s in schema['oneOf'] if not schema_errors(s, value, path, base)]
         if len(ok) != 1:
             errs.append(f'{path}: matches {len(ok)} of oneOf')
     return errs

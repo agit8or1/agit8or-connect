@@ -48,11 +48,12 @@ repository's Python package is available, checks **interoperability with the Pyt
 ```bash
 php php/tests/vectors_test.php      # v1 vectors
 php php/tests/vectors_qc_test.php   # 1.1 + hardening vectors
-php php/tests/catalog_test.php      # catalog + opnmgr-clientst0r/1 fixtures
+php php/tests/catalog_test.php      # catalog + opnmgr-clientst0r/1 and msp-* fixtures
 php php/tests/sdk_test.php          # end-to-end + interoperability with the Python SDK
+php php/tests/msp_test.php          # msp-* helpers on the shared msp-contracts.json vectors
 ```
 
-CI runs all four (`.github/workflows/ci.yml`, job `php`).
+CI runs all five (`.github/workflows/ci.yml`, job `php`).
 
 ## Rules for hosts (from the integration guide)
 

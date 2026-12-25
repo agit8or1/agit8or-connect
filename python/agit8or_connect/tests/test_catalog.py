@@ -371,5 +371,60 @@ class ProfileContract(unittest.TestCase):
                 self.assertIn((ev['type'], direction), listed, f'{app_id} {direction} {ev["type"]}')
 
 
+class MspContractFixtures(unittest.TestCase):
+    """msp-* fixtures (docs/profiles/MSP_SHARED_CONTRACTS.md): sender strict, receiver drops unknown members."""
+    PROFILES = ('msp-asset/1', 'msp-ticket-sync/1', 'msp-endpoint-inventory/1')
+    FORBIDDEN = ('password', 'secret', 'token', 'private_key', 'api_key', 'credential', 'note', 'iban', 'card')
+
+    def setUp(self):
+        self.c = cat.load_catalog(CATALOG)
+
+    def docs(self, pid, kind):
+        d = os.path.join(CATALOG, 'examples', pid.replace('/', '-'), kind)
+        out = []
+        for f in sorted(glob.glob(os.path.join(d, '*.json'))):
+            with open(f) as fh:
+                out.append((os.path.basename(f), json.load(fh)))
+        self.assertTrue(out, d)
+        return out
+
+    def test_fixtures(self):
+        for pid in self.PROFILES:
+            self.assertEqual(self.c.profiles[pid]['status'], 'planned')
+            for name, doc in self.docs(pid, 'valid'):
+                env = doc['envelope']
+                self.assertEqual(self.c.validate_event_data(pid, env['type'], env['data']), [], name)
+                self.assertEqual(self.c.receive_event_data(pid, env['type'], env['data']), (env['data'], []), name)
+            for name, doc in self.docs(pid, 'invalid'):
+                env = doc['envelope']
+                self.assertTrue(self.c.validate_event_data(pid, env['type'], env['data']), name)
+                cleaned, errs = self.c.receive_event_data(pid, env['type'], env['data'])
+                if doc['receiver_outcome'] == 'refused':
+                    self.assertTrue(errs, name)
+                else:
+                    self.assertEqual(errs, [], name)
+                    self.assertNotIn(doc['dropped'], json.dumps(cleaned), name)
+
+    def test_no_credential_or_note_member(self):
+        def names(schema):
+            for k, v in schema.get('properties', {}).items():
+                yield k
+                yield from names(v)
+            if isinstance(schema.get('items'), dict):
+                yield from names(schema['items'])
+        for name, schema in self.c.schemas.items():
+            if name.startswith('msp.') and name != 'msp.ticket-1':
+                for member in names(schema):
+                    self.assertFalse(any(w in member for w in self.FORBIDDEN), f'{name}: {member}')
+                self.assertFalse(schema.get('additionalProperties', True), name)
+
+    def test_events_listed_by_the_hub(self):
+        listed = {(e['type'], e['direction']) for e in self.c.applications['clientst0r']['connect']['events']}
+        for pid in self.PROFILES:
+            for ev in self.c.profiles[pid]['events']:
+                direction = 'publishes' if ev['sender'] == 'clientst0r' else 'accepts'
+                self.assertIn((ev['type'], direction), listed, ev['type'])
+
+
 if __name__ == '__main__':
     unittest.main()
