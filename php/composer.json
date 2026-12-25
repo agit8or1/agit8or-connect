@@ -1,0 +1,21 @@
+{
+    "name": "agit8or/connect",
+    "description": "PHP SDK for Agit8or Connect (agit8or-connect/1): canonical JSON, Ed25519 JWS, pairing, DPoP-bound tokens, signed events. Draft protocol, not independently security-reviewed.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.1",
+        "ext-sodium": "*",
+        "ext-json": "*",
+        "ext-hash": "*",
+        "ext-mbstring": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Agit8or\\Connect\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

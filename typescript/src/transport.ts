@@ -107,7 +107,10 @@ export class GuardedTransport {
 
   async request(method: string, url: string, headers: Record<string, string> = {}, body?: Buffer | string): Promise<TransportResponse> {
     const deadline = new Deadline(this.o.totalTimeoutMs);
-    const d = await this.destination();
+    const policyTime = deadline.left();
+    const d = await withTimeout(this.destination(), policyTime,
+      () => ce('deadline_exceeded', 'destination lookup timed out', 504));
+    deadline.left();
     let u: URL;
     try { u = new URL(url); } catch { throw ce('blocked_destination', 'URL malformed', 400); }
     if (u.protocol !== 'https:') throw ce('blocked_destination', 'only https is allowed', 400);
@@ -137,20 +140,25 @@ export class GuardedTransport {
       const target = this.o._dialer ? this.o._dialer(ip, port) : { host: ip, port, expectRemote: ip };
       let raw: Socket;
       try {
+        const timeout = Math.min(this.o.connectTimeoutMs, deadline.left());
+        let pending: Socket | undefined;
         raw = await withTimeout(new Promise<Socket>((resolve, reject) => {
           const s = netConnect({ host: target.host, port: target.port, localAddress: this.o.localAddress });
+          pending = s;
           s.once('connect', () => resolve(s)); s.once('error', reject);
-        }), Math.min(this.o.connectTimeoutMs, deadline.left()), () => ce('transport_error', `${host} did not accept a connection in time`, 504));
+        }), timeout, () => ce('transport_error', `${host} did not accept a connection in time`, 504), () => pending?.destroy());
       } catch (e) { if (e instanceof ConnectError && e.code === 'deadline_exceeded') throw e; last = e; continue; }
       if (normalizeAddress(raw.remoteAddress ?? '') !== normalizeAddress(target.expectRemote)) {
         raw.destroy();
         throw ce('blocked_destination', 'the connected peer is not the validated address');
       }
+      let tlsTime: number;
+      try { tlsTime = deadline.left(); } catch (e) { raw.destroy(); throw e; }
       const tls = await withTimeout(new Promise<TLSSocket>((resolve, reject) => {
         const t = tlsConnect({ socket: raw, servername: isIP(host) ? undefined : host, ca: d.ca_pem ?? undefined, minVersion: 'TLSv1.2',
           rejectUnauthorized: true, checkServerIdentity: (_h: string, cert: PeerCertificate) => checkServerIdentity(host, cert) });
         t.once('secureConnect', () => resolve(t)); t.once('error', (e) => { raw.destroy(); reject(tlsError(e as NodeJS.ErrnoException, host)); });
-      }), deadline.left(), () => ce('deadline_exceeded', 'the request did not complete in time', 504), () => raw.destroy());
+      }), tlsTime, () => ce('deadline_exceeded', 'the request did not complete in time', 504), () => raw.destroy());
       const x509 = tls.getPeerX509Certificate();
       if (!x509) { tls.destroy(); throw ce('certificate_invalid', 'no peer certificate'); }
       const certificate = certificateDetails(x509);
