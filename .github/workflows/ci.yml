@@ -28,6 +28,20 @@ jobs:
           node-version: "22.18.0"
       - name: Install Python dependencies (hash-locked, requirements/ci.txt)
         run: python -m pip install --require-hashes -r requirements/ci.txt
+      - name: Build and install release candidates
+        if: matrix.python == '3.12'
+        run: |
+          python -m pip install --require-hashes -r requirements/tools.txt
+          bash tools/check_packages.sh "$RUNNER_TEMP/artifacts"
+          for role in clientst0r opnmgr rem0te st0r; do
+            python tools/host_kit.py --app "$role" --output "$RUNNER_TEMP/$role"
+            tar -czf "$RUNNER_TEMP/artifacts/$role-kit.tar.gz" -C "$RUNNER_TEMP" "$role"
+          done
+          python tools/sdk_release.py "$RUNNER_TEMP/artifacts" v1.3.0 "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/artifacts"
+          echo "$GITHUB_SHA" > SOURCE_COMMIT
+          sha256sum * > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Vector checksums
         working-directory: test-vectors
         run: sha256sum -c ../conformance/VECTORS.sha256
@@ -53,6 +67,15 @@ jobs:
         run: |
           (cd python && python ../examples/python/quick_connect_peers.py)
           node examples/typescript/quick_connect_messages.ts
+
+      - name: Retain tested packages and disabled integration kits
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: connect-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/artifacts/
+          if-no-files-found: error
+          retention-days: 30
 
   php:
     # The PHP SDK on the shared vectors, the catalog fixtures, and interoperability with the Python SDK. Uses
@@ -80,6 +103,17 @@ jobs:
           php php/tests/vectors_qc_test.php
           php php/tests/catalog_test.php
           php php/tests/sdk_test.php
+          php php/tests/msp_test.php
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18.0"
+      - name: Signed profile exchange across Python, TypeScript and PHP
+        working-directory: conformance
+        env:
+          CONFORMANCE_REQUIRE_NODE: "1"
+          AGIT8OR_CONNECT_REQUIRE_PHP: "1"
+        run: python -m unittest -v test_55_four_apps
 
   postgres:
     # Runs the shared-store tests (replay, rate limits, destinations, approvals, concurrent workers)
@@ -111,3 +145,50 @@ jobs:
           AGIT8OR_CONNECT_TEST_POSTGRES_DSN: "postgresql://connect:connect-ci-only@127.0.0.1:5432/connect_test"
           AGIT8OR_CONNECT_REQUIRE_POSTGRES: "1"
         run: python -m unittest -v agit8or_connect.tests.test_storage
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18.0"
+      - name: TypeScript PostgreSQL contention and recovery
+        env:
+          AGIT8OR_CONNECT_TEST_POSTGRES_DSN: "postgresql://connect:connect-ci-only@127.0.0.1:5432/connect_test"
+          NODE_PATH: /usr/share/nodejs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends node-pg
+          node --test typescript/test/postgres.integration.ts
+          node typescript/test/postgres.load.ts
+          node typescript/test/postgres.sync-load.ts
+
+  mariadb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+          MARIADB_DATABASE: connect_test
+          MARIADB_USER: connect
+          MARIADB_PASSWORD: connect-ci-only
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.18.0"
+      - name: Install test drivers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-pymysql node-mysql
+          php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);'
+      - name: Exercise shared InnoDB receipts across all SDKs
+        env:
+          CONNECT_DISPOSABLE_MARIADB: "1"
+          NODE_PATH: /usr/share/nodejs
+          PYTHONPATH: python
+        run: /usr/bin/python3 conformance/mariadb.py

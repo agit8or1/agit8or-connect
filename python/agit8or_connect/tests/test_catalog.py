@@ -83,10 +83,16 @@ class RepositoryCatalog(unittest.TestCase):
 
     def test_honest_availability(self):
         c = cat.load_catalog(CATALOG)
-        # OPNManager's connector is not released yet: nothing of it may claim to be usable.
+        # OPNManager shipped its connector in 3.86.0 as a preview: preview, never 'available'.
         op = c.applications['opnmgr']['connect']
-        self.assertEqual(op['status'], 'planned')
-        self.assertTrue(all(i['status'] == 'planned' for i in op['scopes'] + op['events'] + op['profiles']))
+        self.assertEqual(op['status'], 'preview')
+        for item in op['scopes'] + op['events']:
+            self.assertEqual(item['status'], 'planned' if item.get('scope') == 'customers:discover' else 'preview')
+        for app in ('opnmgr', 'rem0te', 'st0r', 'clientst0r'):
+            self.assertIn(dict(scope='customers:discover', risk='read', status='planned'),
+                          c.applications[app]['connect']['scopes'])
+        for profile in op['profiles']:
+            self.assertEqual(profile['status'], 'preview' if profile['id'] == PROFILE else 'planned')
         # Agit8or Connect itself is a preview, so no application claims 'available' Connect support.
         for app in c.applications.values():
             self.assertNotEqual(app['connect']['status'], 'available', app['id'])
@@ -109,8 +115,8 @@ class RepositoryCatalog(unittest.TestCase):
 class ConsistencyRules(unittest.TestCase):
     def test_planned_connect_cannot_advertise_available_items(self):
         with Copy() as cp:
-            d = cp.app('opnmgr')
-            d['connect']['scopes'][0]['status'] = 'available'
+            d = cp.app('rem0te')
+            d['connect']['scopes'] = [{'scope': 'connection:read', 'risk': 'read', 'status': 'available'}]
             cp.put_app(d)
             with self.assertRaises(cat.CatalogError) as e:
                 cat.load_catalog(cp.root)
@@ -190,9 +196,8 @@ class ReleaseVerification(unittest.TestCase):
     def test_changed_file_after_signing_refused(self):
         with Copy() as cp:
             cp.release('1.0.0', self.key)
-            d = cp.app('opnmgr')
+            d = cp.app('rem0te')
             d['connect']['status'] = 'available'   # an attempted capability expansion
-            d['connect']['quick_connect'] = 'available'
             cp.put_app(d)
             with self.assertRaises(cat.CatalogError) as e:
                 cat.verify_release(cp.root, trusted_keys=[self.key.public_key()])
@@ -250,15 +255,15 @@ class ExpansionReview(unittest.TestCase):
     def test_expansions_listed(self):
         old = cat.load_catalog(CATALOG)
         with Copy() as cp:
-            d = cp.app('opnmgr')
+            d = cp.app('rem0te')
             d['connect']['status'] = 'preview'
-            d['connect']['scopes'][0]['status'] = 'preview'
-            d['connect']['scopes'].append({'scope': 'remote_actions:execute', 'risk': 'high_risk', 'status': 'planned'})
+            d['connect']['scopes'] = [{'scope': 'connection:read', 'risk': 'read', 'status': 'preview'},
+                                      {'scope': 'remote_actions:execute', 'risk': 'high_risk', 'status': 'planned'}]
             cp.put_app(d)
             new = cat.load_catalog(cp.root)
         found = cat.capability_expansions(old, new)
-        self.assertTrue(any('connect.status planned -> preview' in f for f in found), found)
-        self.assertTrue(any('connection:read planned -> preview' in f for f in found), found)
+        self.assertTrue(any('rem0te: connect.status planned -> preview' in f for f in found), found)
+        self.assertTrue(any('new scope connection:read' in f for f in found), found)
         self.assertTrue(any('new scope remote_actions:execute' in f for f in found), found)
         self.assertEqual(cat.capability_expansions(old, old), [])
 
@@ -364,6 +369,61 @@ class ProfileContract(unittest.TestCase):
             for app_id, direction in ((ev['sender'], 'publishes'), (ev['receiver'], 'accepts')):
                 listed = {(e['type'], e['direction']) for e in self.c.applications[app_id]['connect']['events']}
                 self.assertIn((ev['type'], direction), listed, f'{app_id} {direction} {ev["type"]}')
+
+
+class MspContractFixtures(unittest.TestCase):
+    """msp-* fixtures (docs/profiles/MSP_SHARED_CONTRACTS.md): sender strict, receiver drops unknown members."""
+    PROFILES = ('msp-asset/1', 'msp-ticket-sync/1', 'msp-endpoint-inventory/1')
+    FORBIDDEN = ('password', 'secret', 'token', 'private_key', 'api_key', 'credential', 'note', 'iban', 'card')
+
+    def setUp(self):
+        self.c = cat.load_catalog(CATALOG)
+
+    def docs(self, pid, kind):
+        d = os.path.join(CATALOG, 'examples', pid.replace('/', '-'), kind)
+        out = []
+        for f in sorted(glob.glob(os.path.join(d, '*.json'))):
+            with open(f) as fh:
+                out.append((os.path.basename(f), json.load(fh)))
+        self.assertTrue(out, d)
+        return out
+
+    def test_fixtures(self):
+        for pid in self.PROFILES:
+            self.assertEqual(self.c.profiles[pid]['status'], 'planned')
+            for name, doc in self.docs(pid, 'valid'):
+                env = doc['envelope']
+                self.assertEqual(self.c.validate_event_data(pid, env['type'], env['data']), [], name)
+                self.assertEqual(self.c.receive_event_data(pid, env['type'], env['data']), (env['data'], []), name)
+            for name, doc in self.docs(pid, 'invalid'):
+                env = doc['envelope']
+                self.assertTrue(self.c.validate_event_data(pid, env['type'], env['data']), name)
+                cleaned, errs = self.c.receive_event_data(pid, env['type'], env['data'])
+                if doc['receiver_outcome'] == 'refused':
+                    self.assertTrue(errs, name)
+                else:
+                    self.assertEqual(errs, [], name)
+                    self.assertNotIn(doc['dropped'], json.dumps(cleaned), name)
+
+    def test_no_credential_or_note_member(self):
+        def names(schema):
+            for k, v in schema.get('properties', {}).items():
+                yield k
+                yield from names(v)
+            if isinstance(schema.get('items'), dict):
+                yield from names(schema['items'])
+        for name, schema in self.c.schemas.items():
+            if name.startswith('msp.') and name != 'msp.ticket-1':
+                for member in names(schema):
+                    self.assertFalse(any(w in member for w in self.FORBIDDEN), f'{name}: {member}')
+                self.assertFalse(schema.get('additionalProperties', True), name)
+
+    def test_events_listed_by_the_hub(self):
+        listed = {(e['type'], e['direction']) for e in self.c.applications['clientst0r']['connect']['events']}
+        for pid in self.PROFILES:
+            for ev in self.c.profiles[pid]['events']:
+                direction = 'publishes' if ev['sender'] == 'clientst0r' else 'accepts'
+                self.assertIn((ev['type'], direction), listed, ev['type'])
 
 
 if __name__ == '__main__':
