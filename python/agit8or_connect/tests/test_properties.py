@@ -1,4 +1,4 @@
-"""Property tests (hypothesis). Skipped when hypothesis is not installed; CI installs it."""
+"""Property tests (Hypothesis). CI must never silently omit this suite."""
 import ipaddress
 import os
 import unittest
@@ -6,6 +6,8 @@ import unittest
 try:
     from hypothesis import given, settings, strategies as st
 except ImportError:          # pragma: no cover
+    if os.environ.get("CI", "").lower() == "true":
+        raise RuntimeError("CI requires hash-locked Hypothesis for security property tests")
     given = None
 
 from agit8or_connect import addresses

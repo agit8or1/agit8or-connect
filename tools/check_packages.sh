@@ -19,7 +19,28 @@ cp -R php/src php/composer.json php/README.md LICENSE "$work/agit8or-connect-php
 tar -czf "$out/agit8or-connect-php.tar.gz" -C "$work" agit8or-connect-php
 mkdir "$work/consumer"
 cd "$work/consumer"
-python -m pip install --no-deps --no-index --target . "$out"/*.whl
+# Exactly one freshly built wheel and npm tarball; refuse ambiguous/stale artifacts.
+shopt -s nullglob
+wheels=("$out"/*.whl)
+tarballs=("$out"/agit8or-connect-[0-9]*.tgz)
+if (( ${#wheels[@]} != 1 || ${#tarballs[@]} != 1 )); then
+  echo 'Expected exactly one wheel and npm tarball' >&2
+  exit 1
+fi
+wheel=${wheels[0]}
+tarball=${tarballs[0]}
+# Bind the isolated smoke-test installs to the exact local build bytes.
+sha256sum "$wheel" "$tarball" > "$work/local-artifacts.sha256"
+python - "$wheel" > "$work/local-wheel.txt" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+wheel = Path(sys.argv[1]).resolve()
+digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+print(f'{wheel.as_uri()} --hash=sha256:{digest}')
+PY
+python -m pip install --require-hashes --no-deps --no-index --target . -r "$work/local-wheel.txt"
+sha256sum -c "$work/local-artifacts.sha256"
 python - <<'PY'
 from pathlib import Path
 from agit8or_connect import directory, keys, sync
@@ -27,7 +48,20 @@ assert Path(directory.__file__).resolve().is_relative_to(Path.cwd())
 assert keys.public_jwk(keys.generate_private_key())['crv'] == 'Ed25519'
 assert directory.directory({'customer-directory': 1}, ['customers:discover'], []) == {'customers': []}
 PY
-npm install --offline --ignore-scripts --no-audit --no-fund "$out"/agit8or-connect-[0-9]*.tgz
+npm install --package-lock-only --offline --ignore-scripts --no-audit --no-fund "$tarball"
+# Ensure the lock refers to the artifact produced above (not a registry or cache substitute).
+node --input-type=module - "$tarball" <<'JS'
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const tarball = process.argv[2];
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+const pkg = lock.packages['node_modules/@agit8or/connect'];
+assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64'));
+assert.equal(Object.keys(lock.packages).length, 2, 'Unexpected transitive dependencies');
+JS
+npm ci --offline --ignore-scripts --no-audit --no-fund
+sha256sum -c "$work/local-artifacts.sha256"
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { generatePrivateKey,publicJwk,customerDirectory,applySync } from '@agit8or/connect';
