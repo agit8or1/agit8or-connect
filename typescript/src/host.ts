@@ -1,6 +1,8 @@
 /** Host-side discovery (§4) and request-scoped tenant resolution. */
 import { Catalog, ConnectError, PROTOCOL, SUPPORTED_VERSIONS, type Scope, type GuardedTransport } from './index.ts';
 
+import { stripTrailingSlashes } from './url-utils.ts';
+
 const wellKnown = '/.well-known/agit8or-connect';
 const required = ['pairing', 'pairing_status', 'token', 'jwks', 'events'];
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -17,7 +19,7 @@ function origin(value: string): string {
 }
 
 export function discoveryUrl(base: string) {
-  const root = base.trim().replace(/\/+$/, '');
+  const root = stripTrailingSlashes(base.trim());
   origin(root);
   if (root.includes('?')) throw new ConnectError('invalid_request', 'unexpected discovery query');
   return root.endsWith(wellKnown) ? root : root + wellKnown;
