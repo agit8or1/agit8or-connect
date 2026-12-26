@@ -12,6 +12,7 @@ import {
   createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes,
   sign as edSign, timingSafeEqual, verify as edVerify, KeyObject,
 } from 'node:crypto';
+import { stripTrailingSlashes } from './url-utils.ts';
 
 export const PROTOCOL = 'agit8or-connect';
 export const PROTOCOL_ID = 'agit8or-connect/1';
@@ -906,7 +907,7 @@ export function checkNoDowngrade(signed: unknown, discovered: unknown, ours: Ext
 }
 
 export function qcDiscoveryEndpoints(base: string, authorizeUrl?: string, extensions: Extensions = SUPPORTED_EXTENSIONS): Record<string, string> {
-  const b = base.replace(/\/+$/, '');
+  const b = stripTrailingSlashes(base);
   const out: Record<string, string> = {};
   if (EXT_BOOTSTRAP in extensions) { out.qc_authorize = authorizeUrl ?? b + QC_AUTHORIZE_ENTRY_PATH; out.qc_exchange = b + QC_EXCHANGE_PATH; }
   if (EXT_DIAGNOSTICS in extensions) out.qc_probe = b + QC_PROBE_PATH;
