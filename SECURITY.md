@@ -7,7 +7,7 @@ Do not rely on it as production secure.
 
 Please report suspected vulnerabilities **privately** through GitHub's private vulnerability reporting:
 
-1. Open the repository's **Security** tab.
+1. Open the repository's [Security advisories page](https://github.com/agit8or1/agit8or-connect/security/advisories).
 2. Choose **Report a vulnerability** (GitHub security advisories).
 
 Do not open a public issue or pull request for a vulnerability, and do not include exploit details in public
