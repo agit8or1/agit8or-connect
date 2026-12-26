@@ -4,4 +4,4 @@ cryptography>=51.0.1
 PyJWT>=2.10
 PyYAML>=6.0.5
 hypothesis>=6.100; python_version < "3.11"
-hypothesis>=6.176.0; python_version >= "3.11"
+hypothesis>=6.177.3; python_version >= "3.11"
