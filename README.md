@@ -88,15 +88,16 @@ See [conformance/README.md](conformance/README.md) for what each part proves.
   revision never breaks an older peer.
 - **Test vectors** are part of the specification. Existing vector files never change bytes within a major version;
   a revision adds new files. `conformance/VECTORS.sha256` pins every file.
-- **SDK versions** (`python/pyproject.toml`, `typescript/package.json`) follow semantic versioning: a minor
-  release adds features, such as negotiated extensions, without breaking peers. Each CHANGELOG entry states the
-  protocol revision and the extensions that release implements (1.1.0 and 1.2.0 implement revision 1.1).
+- **SDK versions** (`python/pyproject.toml`, `typescript/package.json`, `Protocol::SDK_VERSION` in PHP) follow
+  semantic versioning: a minor release adds features, such as negotiated extensions, without breaking peers. Each
+  CHANGELOG entry states the protocol revision and the extensions that release implements (1.1.0, 1.2.0 and 1.3.0
+  implement revision 1.1).
 - Each release is listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Release candidates
 
 [Installation, staging pairing and database verification](docs/STAGING_CHECKS.md) covers the CI
-artifacts and the opt-in staging probe. The 1.3.0 release candidate uses protocol revision 1.1.
+artifacts and the opt-in staging probe. SDK 1.3.0 uses protocol revision 1.1.
 
 ## Known limitations
 
