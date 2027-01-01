@@ -5,6 +5,13 @@ Protocol versions and SDK versions are explained in the README's versioning poli
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
+Implements protocol revision 1.1 with the negotiated extensions `dpop-nonce/1`, `actor/1` and
+`action-approval/1` (unchanged since 1.2.0), and adds the optional `customer-directory/1`, profile sync, the PHP
+SDK and the application catalog (0.5.0). Integration profiles and the msp-* contracts are marked planned in the
+catalog. No incompatible message changes; existing vectors and schemas are unchanged.
+
 ### Added
 
 - openapi/openapi.yaml describes the planned resource extensions: `GET /connect/v1/customer-directory`
@@ -18,7 +25,7 @@ Protocol versions and SDK versions are explained in the README's versioning poli
   against the catalog's scope status. msp-asset/1, msp-ticket-sync/1 and
   msp-endpoint-inventory/1 are events and add no path. No wire change, and no existing schema changes.
 
-- Add optional, bounded OPNManager firewall summary members to the unpublished catalog 0.5.0 candidate
+- Add optional, bounded OPNManager firewall summary members to catalog 0.5.0
   (#37). Existing event shape, scopes and grants are unchanged; senders require a compatible reviewed catalog
   and explicit field selection. Unknown telemetry is never treated as healthy.
 
@@ -30,9 +37,8 @@ Protocol versions and SDK versions are explained in the README's versioning poli
   test-vectors/msp-contracts.json. Existing vectors are unchanged. Profile sync uses `source_id` as the
   subject when present; no earlier schema has that member.
 
-- SDK 1.3.0 release candidate, protocol revision 1.1. Install checks for Python, JavaScript and PHP,
-  disabled host kits in CI, an interactive staging probe, four-role HTTPS tests, mixed-SDK MariaDB
-  coverage and a sustained four-process PostgreSQL sync test.
+- Install checks for Python, JavaScript and PHP, disabled host kits in CI, an interactive staging probe,
+  four-role HTTPS tests, mixed-SDK MariaDB coverage and a sustained four-process PostgreSQL sync test.
 - Reference peers cache verified pairing keys consistently and suspend verification when a required
   refresh fails. The HTTPS test harness publishes staged keys before rotation validation.
 
